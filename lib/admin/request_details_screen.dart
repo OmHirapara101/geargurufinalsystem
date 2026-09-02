@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'update_status_screen.dart';
 import 'assign_technician_screen.dart';
+import '../common/attachment_screen.dart';
 
 class RequestDetailsScreen extends StatelessWidget {
   final String requestId;
@@ -39,7 +40,7 @@ class RequestDetailsScreen extends StatelessWidget {
             _buildActivitySection(),
             
             // Attachments
-            _buildAttachmentsSection(),
+            _buildAttachmentsSection(context),
             
             // Action Buttons
             _buildActionButtons(context),
@@ -290,7 +291,7 @@ class RequestDetailsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildAttachmentsSection() {
+  Widget _buildAttachmentsSection(BuildContext context) {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.all(16),
@@ -307,7 +308,17 @@ class RequestDetailsScreen extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text('Attachments (2)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              TextButton(onPressed: () {}, child: const Text('+ Upload', style: TextStyle(fontWeight: FontWeight.bold))),
+              TextButton(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => AttachmentScreen(requestId: requestId, status: 'In Progress'),
+                    ),
+                  );
+                },
+                child: const Text('+ Upload', style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
             ],
           ),
           const SizedBox(height: 16),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'request_details_screen.dart';
 import 'update_status_screen.dart';
+import '../common/new_request_screen.dart';
 
 class RequestsScreen extends StatefulWidget {
   const RequestsScreen({super.key});
@@ -33,7 +34,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const UpdateStatusScreen(requestId: 'NEW-REQ')),
+                MaterialPageRoute(builder: (context) => const NewRequestScreen()),
               );
             },
             child: const Text(

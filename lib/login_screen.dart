@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import 'main_navigation.dart';
+import 'admin/main_navigation.dart';
+import 'technician/tech_navigation.dart';
+import 'user/user_navigation.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -10,6 +12,19 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   String selectedRole = 'Admin';
+  late TextEditingController _emailController;
+
+  @override
+  void initState() {
+    super.initState();
+    _emailController = TextEditingController(text: 'om.hirapara@gearguru.in');
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -98,8 +113,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 8),
                   TextField(
+                    controller: _emailController,
                     decoration: InputDecoration(
-                      hintText: 'om.hirapara@gearguru.in',
+                      hintText: selectedRole == 'Technician' 
+                          ? 'viraj.vaja@gearguru.in' 
+                          : (selectedRole == 'User' ? 'raj.vaja@gearguru.in' : 'om.hirapara@gearguru.in'),
                       prefixIcon: const Icon(Icons.mail_outline),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -157,10 +175,22 @@ class _LoginScreenState extends State<LoginScreen> {
                     height: 56,
                     child: ElevatedButton(
                       onPressed: () {
-                        Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(builder: (context) => const MainNavigation()),
-                        );
+                        if (selectedRole == 'Technician') {
+                          Navigator.pushReplacement(
+                            context,
+                            MaterialPageRoute(builder: (context) => const TechNavigation()),
+                          );
+                        } else if (selectedRole == 'User') {
+                          Navigator.pushReplacement(
+                            context,
+                            MaterialPageRoute(builder: (context) => const UserNavigation()),
+                          );
+                        } else {
+                          Navigator.pushReplacement(
+                            context,
+                            MaterialPageRoute(builder: (context) => const MainNavigation()),
+                          );
+                        }
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF2463EB),
@@ -195,6 +225,13 @@ class _LoginScreenState extends State<LoginScreen> {
         onTap: () {
           setState(() {
             selectedRole = role;
+            if (role == 'Technician') {
+              _emailController.text = 'viraj.vaja@gearguru.in';
+            } else if (role == 'Admin') {
+              _emailController.text = 'om.hirapara@gearguru.in';
+            } else if (role == 'User') {
+              _emailController.text = 'raj.vaja@gearguru.in';
+            }
           });
         },
         child: Container(

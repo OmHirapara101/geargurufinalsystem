@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'edit_equipment_screen.dart';
 import 'request_details_screen.dart';
 import 'assign_technician_screen.dart';
+import 'calendar_screen.dart';
+import '../common/new_request_screen.dart';
+import '../login_screen.dart';
 
 class AdminDashboard extends StatelessWidget {
   final Function(int)? onTabTap;
@@ -16,7 +19,7 @@ class AdminDashboard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Header
-            _buildHeader(),
+            _buildHeader(context),
             
             // Summary Cards
             const SizedBox(height: 20),
@@ -55,7 +58,12 @@ class AdminDashboard extends StatelessWidget {
                 crossAxisSpacing: 12,
                 children: [
                   GestureDetector(
-                    onTap: () => onTabTap?.call(2),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const NewRequestScreen()),
+                      );
+                    },
                     child: _buildQuickActionBtn('New Request', Icons.add, const Color(0xFF2463EB), Colors.white),
                   ),
                   GestureDetector(
@@ -76,7 +84,15 @@ class AdminDashboard extends StatelessWidget {
                     },
                     child: _buildQuickActionBtn('Assign Tech', Icons.person_outline, Colors.white, Colors.black87),
                   ),
-                  _buildQuickActionBtn('Calendar', Icons.calendar_today_outlined, Colors.white, Colors.black87),
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const CalendarScreen()),
+                      );
+                    },
+                    child: _buildQuickActionBtn('Calendar', Icons.calendar_today_outlined, Colors.white, Colors.black87),
+                  ),
                 ],
               ),
             ),
@@ -122,7 +138,7 @@ class AdminDashboard extends StatelessWidget {
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(BuildContext context) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(20, 60, 20, 30),
@@ -160,9 +176,44 @@ class AdminDashboard extends StatelessWidget {
             ],
           ),
           const SizedBox(width: 12),
-          const CircleAvatar(
-            backgroundColor: Color(0xFF3B82F6),
-            child: Text('OH', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          GestureDetector(
+            onTapDown: (TapDownDetails details) {
+              showMenu(
+                context: context,
+                position: RelativeRect.fromLTRB(
+                  details.globalPosition.dx,
+                  details.globalPosition.dy,
+                  details.globalPosition.dx,
+                  details.globalPosition.dy,
+                ),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                items: [
+                  PopupMenuItem<String>(
+                    value: 'logout',
+                    child: Row(
+                      children: const [
+                        Icon(Icons.logout, color: Colors.red, size: 20),
+                        SizedBox(width: 12),
+                        Text('Logout', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                  ),
+                ],
+              ).then((value) {
+                if (value == 'logout') {
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(builder: (context) => const LoginScreen()),
+                    (route) => false,
+                  );
+                }
+              });
+            },
+            child: const CircleAvatar(
+              radius: 20,
+              backgroundColor: Color(0xFF3B82F6),
+              child: Text('OH', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
           ),
         ],
       ),

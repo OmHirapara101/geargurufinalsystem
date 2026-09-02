@@ -3,6 +3,7 @@ import 'admin_dashboard.dart';
 import 'equipment_screen.dart';
 import 'requests_screen.dart';
 import 'teams_screen.dart';
+import 'reports_screen.dart';
 
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
@@ -24,7 +25,7 @@ class _MainNavigationState extends State<MainNavigation> {
       const EquipmentScreen(),
       const RequestsScreen(),
       const TeamsScreen(),
-      const Center(child: Text('Reports Screen')),
+      const ReportsScreen(),
     ];
   }
 
