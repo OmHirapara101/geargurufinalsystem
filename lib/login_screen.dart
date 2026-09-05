@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'services/auth_service.dart';
+import 'models/user_model.dart';
 import 'admin/main_navigation.dart';
 import 'technician/tech_navigation.dart';
 import 'user/user_navigation.dart';
@@ -12,25 +14,45 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   String selectedRole = 'Admin';
-  late TextEditingController _emailController;
+  final TextEditingController _emailController = TextEditingController(text: 'om.hirapara@gearguru.in');
+  final TextEditingController _passwordController = TextEditingController(text: 'password123');
+  final AuthService _authService = AuthService();
+  bool _isLoading = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _emailController = TextEditingController(text: 'om.hirapara@gearguru.in');
-  }
+  void _handleSignIn() async {
+    setState(() => _isLoading = true);
+    
+    final result = await _authService.signIn(_emailController.text.trim(), _passwordController.text.trim());
+    
+    if (result != null) {
+      UserModel? userData = await _authService.getUserData(result.user!.uid);
+      
+      setState(() => _isLoading = false);
 
-  @override
-  void dispose() {
-    _emailController.dispose();
-    super.dispose();
+      if (userData != null) {
+        if (userData.role == 'Admin') {
+          Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const MainNavigation()));
+        } else if (userData.role == 'Technician') {
+          Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const TechNavigation()));
+        } else {
+          Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const UserNavigation()));
+        }
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('User data not found in database')));
+      }
+    } else {
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Login failed. Please check credentials.')));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      body: SingleChildScrollView(
+      body: _isLoading 
+        ? const Center(child: CircularProgressIndicator())
+        : SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -115,9 +137,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   TextField(
                     controller: _emailController,
                     decoration: InputDecoration(
-                      hintText: selectedRole == 'Technician' 
-                          ? 'viraj.vaja@gearguru.in' 
-                          : (selectedRole == 'User' ? 'raj.vaja@gearguru.in' : 'om.hirapara@gearguru.in'),
+                      hintText: 'email@gearguru.in',
                       prefixIcon: const Icon(Icons.mail_outline),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -151,6 +171,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 8),
                   TextField(
+                    controller: _passwordController,
                     obscureText: true,
                     decoration: InputDecoration(
                       hintText: '••••••••',
@@ -174,24 +195,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     width: double.infinity,
                     height: 56,
                     child: ElevatedButton(
-                      onPressed: () {
-                        if (selectedRole == 'Technician') {
-                          Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(builder: (context) => const TechNavigation()),
-                          );
-                        } else if (selectedRole == 'User') {
-                          Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(builder: (context) => const UserNavigation()),
-                          );
-                        } else {
-                          Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(builder: (context) => const MainNavigation()),
-                          );
-                        }
-                      },
+                      onPressed: _handleSignIn,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF2463EB),
                         shape: RoundedRectangleBorder(

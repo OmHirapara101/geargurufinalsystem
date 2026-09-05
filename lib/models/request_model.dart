@@ -1,0 +1,84 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+class RequestModel {
+  final String id;
+  final String title;
+  final String description;
+  final String equipmentId;
+  final String equipmentName;
+  final String requesterId;
+  final String requesterName;
+  final String? technicianId;
+  final String? technicianName;
+  final String status;
+  final String type;
+  final String priority;
+  final DateTime createdAt;
+  final String? estCompletion;
+  final String? completionDate;
+  final String? notes;
+  final String? rejectionReason;
+
+  RequestModel({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.equipmentId,
+    required this.equipmentName,
+    required this.requesterId,
+    required this.requesterName,
+    this.technicianId,
+    this.technicianName,
+    required this.status,
+    required this.type,
+    required this.priority,
+    required this.createdAt,
+    this.estCompletion,
+    this.completionDate,
+    this.notes,
+    this.rejectionReason,
+  });
+
+  factory RequestModel.fromMap(Map<String, dynamic> map, String id) {
+    return RequestModel(
+      id: id,
+      title: map['title'] ?? '',
+      description: map['description'] ?? '',
+      equipmentId: map['equipmentId'] ?? '',
+      equipmentName: map['equipmentName'] ?? '',
+      requesterId: map['requesterId'] ?? '',
+      requesterName: map['requesterName'] ?? '',
+      technicianId: map['technicianId'],
+      technicianName: map['technicianName'],
+      status: map['status'] ?? 'Pending',
+      type: map['type'] ?? 'Breakdown',
+      priority: map['priority'] ?? 'Medium',
+      createdAt: (map['createdAt'] as Timestamp).toDate(),
+      estCompletion: map['estCompletion'],
+      completionDate: map['completionDate'],
+      notes: map['notes'],
+      rejectionReason: map['rejectionReason'],
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'title': title,
+      'description': description,
+      'equipmentId': equipmentId,
+      'equipmentName': equipmentName,
+      'requesterId': requesterId,
+      'requesterName': requesterName,
+      'technicianId': technicianId,
+      'technicianName': technicianName,
+      'status': status,
+      'type': type,
+      'priority': priority,
+      'createdAt': Timestamp.fromDate(createdAt),
+      'estCompletion': estCompletion,
+      'completionDate': completionDate,
+      'notes': notes,
+      'rejectionReason': rejectionReason,
+    };
+  }
+}

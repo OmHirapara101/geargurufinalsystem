@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "23374141029",
+    "project_id": "gearguru-f6769",
+    "storage_bucket": "gearguru-f6769.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:23374141029:android:7af53618884b67ec24988c",
+        "android_client_info": {
+          "package_name": "com.example.geargurufinalsystem"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAwQa9uOCGuyGWVrvFXwVJfXn9kpsJW8OY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
