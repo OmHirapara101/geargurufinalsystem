@@ -3,6 +3,7 @@ class UserModel {
   final String name;
   final String email;
   final String role; // 'Admin', 'Technician', 'User'
+  final String? phone;
   final String? department;
   final String? employeeId;
   final String? joinedDate;
@@ -16,6 +17,7 @@ class UserModel {
     required this.name,
     required this.email,
     required this.role,
+    this.phone,
     this.department,
     this.employeeId,
     this.joinedDate,
@@ -31,6 +33,7 @@ class UserModel {
       name: map['name'] ?? '',
       email: map['email'] ?? '',
       role: map['role'] ?? 'User',
+      phone: map['phone'],
       department: map['department'],
       employeeId: map['employeeId'],
       joinedDate: map['joinedDate'],
@@ -46,6 +49,7 @@ class UserModel {
       'name': name,
       'email': email,
       'role': role,
+      'phone': phone,
       'department': department,
       'employeeId': employeeId,
       'joinedDate': joinedDate,

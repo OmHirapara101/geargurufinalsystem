@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../common/attachment_screen.dart';
+import '../models/request_model.dart';
+import 'package:intl/intl.dart';
 
 class UserRequestDetailsScreen extends StatelessWidget {
   final String requestId;
@@ -7,47 +10,47 @@ class UserRequestDetailsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, size: 20, color: Colors.black),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          requestId,
-          style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-        ),
-        centerTitle: true,
-      ),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            // Status & Info Header Card
-            _buildHeaderCard(),
-            
-            // Details Card
-            _buildDetailsCard(),
-            
-            // Assigned Technician Card (View Only)
-            _buildTechnicianCard(),
-            
-            // Activity Timeline
-            _buildActivitySection(),
-            
-            // Attachments
-            _buildAttachmentsSection(context),
-            
-            const SizedBox(height: 32),
-          ],
-        ),
-      ),
+    return StreamBuilder<DocumentSnapshot>(
+      stream: FirebaseFirestore.instance.collection('requests').doc(requestId).snapshots(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        if (!snapshot.data!.exists) return const Scaffold(body: Center(child: Text("Request not found")));
+
+        final request = RequestModel.fromMap(snapshot.data!.data() as Map<String, dynamic>, snapshot.data!.id);
+
+        return Scaffold(
+          backgroundColor: const Color(0xFFF8FAFC),
+          appBar: AppBar(
+            backgroundColor: Colors.white,
+            elevation: 0,
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back_ios, size: 20, color: Colors.black),
+              onPressed: () => Navigator.pop(context),
+            ),
+            title: Text(
+              request.id,
+              style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+            ),
+            centerTitle: true,
+          ),
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                _buildHeaderCard(request),
+                _buildDetailsCard(request),
+                _buildTechnicianCard(request),
+                _buildActivitySection(request),
+                _buildAttachmentsSection(context, request),
+                const SizedBox(height: 32),
+              ],
+            ),
+          ),
+        );
+      }
     );
   }
 
-  Widget _buildHeaderCard() {
+  Widget _buildHeaderCard(RequestModel request) {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.all(16),
@@ -62,19 +65,19 @@ class UserRequestDetailsScreen extends StatelessWidget {
         children: [
           Row(
             children: [
-              _buildBadge('• In Progress', const Color(0xFFFCE7F3), const Color(0xFFDB2777)),
+              _buildBadge('• ${request.status}', const Color(0xFFFCE7F3), const Color(0xFFDB2777)),
               const SizedBox(width: 8),
-              _buildBadge('High Priority', const Color(0xFFFEE2E2), const Color(0xFFDC2626)),
+              _buildBadge('${request.priority} Priority', const Color(0xFFFEE2E2), const Color(0xFFDC2626)),
             ],
           ),
           const SizedBox(height: 16),
-          const Text(
-            'Compressor oil leakage',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          Text(
+            request.title,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
           Text(
-            'Submitted by Raj Vaja · 04 Aug 2025, 09:12',
+            'Submitted by ${request.requesterName} · ${DateFormat('dd MMM yyyy, HH:mm').format(request.createdAt)}',
             style: TextStyle(color: Colors.grey[500], fontSize: 13),
           ),
           const SizedBox(height: 16),
@@ -85,7 +88,7 @@ class UserRequestDetailsScreen extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
-              'The air compressor at Plant A - Bay 3 has a visible oil leak around the main shaft seal. Increasing over past 48 hours — needs immediate attention.',
+              request.description,
               style: TextStyle(color: Colors.grey[700], height: 1.5),
             ),
           ),
@@ -94,7 +97,7 @@ class UserRequestDetailsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildDetailsCard() {
+  Widget _buildDetailsCard(RequestModel request) {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
@@ -111,22 +114,22 @@ class UserRequestDetailsScreen extends StatelessWidget {
           const SizedBox(height: 20),
           Row(
             children: [
-              _buildDetailItem('EQUIPMENT', 'Air Compressor #2'),
-              _buildDetailItem('LOCATION', 'Plant A - Bay 3'),
+              _buildDetailItem('EQUIPMENT', request.equipmentName),
+              _buildDetailItem('LOCATION', 'Pending Info'),
             ],
           ),
           const SizedBox(height: 20),
           Row(
             children: [
-              _buildDetailItem('CATEGORY', 'Mechanical'),
-              _buildDetailItem('DEPARTMENT', 'Production'),
+              _buildDetailItem('CATEGORY', request.type),
+              _buildDetailItem('PRIORITY', request.priority),
             ],
           ),
           const SizedBox(height: 20),
           Row(
             children: [
-              _buildDetailItem('CREATED', '04 Aug 2025'),
-              _buildDetailItem('EST. COMPLETION', '05 Aug 2025'),
+              _buildDetailItem('CREATED', DateFormat('dd MMM yyyy').format(request.createdAt)),
+              _buildDetailItem('EST. COMPLETION', request.estCompletion ?? '-'),
             ],
           ),
         ],
@@ -147,7 +150,7 @@ class UserRequestDetailsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildTechnicianCard() {
+  Widget _buildTechnicianCard(RequestModel request) {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.all(16),
@@ -164,18 +167,23 @@ class UserRequestDetailsScreen extends StatelessWidget {
           const SizedBox(height: 16),
           Row(
             children: [
-              const CircleAvatar(
+              CircleAvatar(
                 radius: 24,
-                backgroundColor: Color(0xFFEFF6FF),
-                child: Text('VV', style: TextStyle(color: Color(0xFF2563EB), fontWeight: FontWeight.bold)),
+                backgroundColor: const Color(0xFFEFF6FF),
+                child: Text(
+                  request.technicianName != null 
+                    ? request.technicianName!.split(' ').map((e) => e[0]).join() 
+                    : '?', 
+                  style: const TextStyle(color: Color(0xFF2563EB), fontWeight: FontWeight.bold)
+                ),
               ),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Viraj Vaja', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    Text('Mechanical Engineer', style: TextStyle(color: Colors.grey[500], fontSize: 13)),
+                    Text(request.technicianName ?? 'Not yet assigned', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    Text('Technician', style: TextStyle(color: Colors.grey[500], fontSize: 13)),
                   ],
                 ),
               ),
@@ -186,7 +194,7 @@ class UserRequestDetailsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildActivitySection() {
+  Widget _buildActivitySection(RequestModel request) {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -201,9 +209,11 @@ class UserRequestDetailsScreen extends StatelessWidget {
         children: [
           const Text('Activity', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 24),
-          _buildTimelineItem('Request Created', 'by Raj Vaja', '09:12', 'Oil leakage around compressor seal.', true, const Color(0xFF2563EB)),
-          _buildTimelineItem('Assigned to Technician', 'by Om Hirapara', '09:45', 'Assigned Viraj Vaja for immediate inspection.', true, const Color(0xFF8B5CF6)),
-          _buildTimelineItem('Work Started', 'by Viraj Vaja', '10:30', 'Seal replacement required. Parts ordered.', false, const Color(0xFFF59E0B)),
+          _buildTimelineItem('Request Created', 'by ${request.requesterName}', DateFormat('HH:mm').format(request.createdAt), 'Maintenance request submitted.', true, const Color(0xFF2563EB)),
+          if (request.technicianName != null)
+            _buildTimelineItem('Assigned to Technician', 'System', '', 'Request assigned to ${request.technicianName}.', request.status != 'Assigned', const Color(0xFF8B5CF6)),
+          if (request.notes != null)
+            _buildTimelineItem('Work Update', 'by ${request.technicianName}', '', request.notes!, false, const Color(0xFFF59E0B)),
         ],
       ),
     );
@@ -266,7 +276,7 @@ class UserRequestDetailsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildAttachmentsSection(BuildContext context) {
+  Widget _buildAttachmentsSection(BuildContext context, RequestModel request) {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.all(16),
@@ -282,13 +292,13 @@ class UserRequestDetailsScreen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Attachments (2)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              const Text('Attachments', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               TextButton(
                 onPressed: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => AttachmentScreen(requestId: requestId, status: 'In Progress'),
+                      builder: (context) => AttachmentScreen(requestId: request.id, status: request.status),
                     ),
                   );
                 },
@@ -297,44 +307,7 @@ class UserRequestDetailsScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          _buildFileItem('JPG', 'oil-leak-photo.jpg', '2.4 MB'),
-          const SizedBox(height: 12),
-          _buildFileItem('PDF', 'inspection-report.pdf', '1.1 MB'),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFileItem(String ext, String name, String size) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(8),
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 4)],
-            ),
-            child: Center(child: Text(ext, style: TextStyle(color: Colors.grey[500], fontSize: 10, fontWeight: FontWeight.bold))),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                Text(size, style: TextStyle(color: Colors.grey[500], fontSize: 12)),
-              ],
-            ),
-          ),
-          const Icon(Icons.download_outlined, color: Color(0xFF2563EB)),
+          const Center(child: Text("No attachments yet", style: TextStyle(color: Colors.grey))),
         ],
       ),
     );

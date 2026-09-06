@@ -9,6 +9,7 @@ import '../services/database_service.dart';
 import '../models/request_model.dart';
 import '../models/user_model.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class AdminDashboard extends StatelessWidget {
   final Function(int)? onTabTap;
@@ -181,6 +182,13 @@ class AdminDashboard extends StatelessWidget {
     );
   }
 
+  String _getGreeting() {
+    var hour = DateTime.now().hour;
+    if (hour < 12) return 'Good morning,';
+    if (hour < 17) return 'Good afternoon,';
+    return 'Good evening,';
+  }
+
   Widget _buildHeader(BuildContext context) {
     return Container(
       width: double.infinity,
@@ -198,9 +206,9 @@ class AdminDashboard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Good morning,', style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 14)),
-                const Text('Om Hirapara', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
-                Text('Administrator', style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 14)),
+                Text(_getGreeting(), style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 12)),
+                const Text('Om Hirapara', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis),
+                Text('Administrator', style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 12)),
               ],
             ),
           ),
@@ -244,6 +252,7 @@ class AdminDashboard extends StatelessWidget {
                 ],
               ).then((value) {
                 if (value == 'logout') {
+                  FirebaseAuth.instance.signOut();
                   Navigator.pushAndRemoveUntil(
                     context,
                     MaterialPageRoute(builder: (context) => const LoginScreen()),
@@ -432,242 +441,3 @@ class AdminDashboard extends StatelessWidget {
     );
   }
 }
-
-  Widget _buildHeader(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 60, 20, 30),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF1E40AF), Color(0xFF2563EB)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Good morning,', style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 14)),
-                const Text('Om Hirapara', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
-                Text('Administrator', style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 14)),
-              ],
-            ),
-          ),
-          Stack(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: Colors.white.withOpacity(0.1), shape: BoxShape.circle),
-                child: const Icon(Icons.notifications_none, color: Colors.white),
-              ),
-              Positioned(
-                right: 8,
-                top: 8,
-                child: Container(width: 8, height: 8, decoration: const BoxDecoration(color: Colors.orange, shape: BoxShape.circle)),
-              )
-            ],
-          ),
-          const SizedBox(width: 12),
-          GestureDetector(
-            onTapDown: (TapDownDetails details) {
-              showMenu(
-                context: context,
-                position: RelativeRect.fromLTRB(
-                  details.globalPosition.dx,
-                  details.globalPosition.dy,
-                  details.globalPosition.dx,
-                  details.globalPosition.dy,
-                ),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                items: [
-                  PopupMenuItem<String>(
-                    value: 'logout',
-                    child: Row(
-                      children: const [
-                        Icon(Icons.logout, color: Colors.red, size: 20),
-                        SizedBox(width: 12),
-                        Text('Logout', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
-                      ],
-                    ),
-                  ),
-                ],
-              ).then((value) {
-                if (value == 'logout') {
-                  Navigator.pushAndRemoveUntil(
-                    context,
-                    MaterialPageRoute(builder: (context) => const LoginScreen()),
-                    (route) => false,
-                  );
-                }
-              });
-            },
-            child: const CircleAvatar(
-              radius: 20,
-              backgroundColor: Color(0xFF3B82F6),
-              child: Text('OH', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSummaryCard(String val, String label, IconData icon, Color bgColor, Color iconColor) {
-    return Container(
-      width: 140,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(8)),
-            child: Icon(icon, color: iconColor, size: 20),
-          ),
-          const SizedBox(height: 12),
-          Text(val, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildQuickActionBtn(String label, IconData icon, Color bgColor, Color textColor) {
-    return Container(
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: bgColor == Colors.white 
-          ? [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 4, offset: const Offset(0, 2))]
-          : [BoxShadow(color: const Color(0xFF2463EB).withOpacity(0.3), blurRadius: 8, offset: const Offset(0, 4))],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, color: textColor, size: 20),
-          const SizedBox(width: 8),
-          Text(label, style: TextStyle(color: textColor, fontWeight: FontWeight.w600)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRequestItem(BuildContext context, String title, String id, String priority, String status, Color statusBg, Color statusColor) {
-    return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (context) => RequestDetailsScreen(requestId: id)),
-        );
-      },
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 5, offset: const Offset(0, 2))],
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(10)),
-              child: const Icon(Icons.build_circle_outlined, color: Colors.grey),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14), overflow: TextOverflow.ellipsis),
-                  Row(
-                    children: [
-                      Text(id, style: const TextStyle(color: Colors.grey, fontSize: 12)),
-                      const SizedBox(width: 8),
-                      Container(width: 4, height: 4, decoration: const BoxDecoration(color: Colors.grey, shape: BoxShape.circle)),
-                      const SizedBox(width: 8),
-                      Text(priority, style: TextStyle(color: priority == 'High' ? Colors.red : Colors.orange, fontSize: 12, fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(color: statusBg, borderRadius: BorderRadius.circular(12)),
-                  child: Text(status, style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.bold)),
-                ),
-                const SizedBox(height: 4),
-                const Text('2h ago', style: TextStyle(color: Colors.grey, fontSize: 11)),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTeamWorkloadCard() {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))],
-      ),
-      child: Column(
-        children: [
-          _buildWorkloadItem('Viraj Vaja', 'Mechanical', '4 tasks', 'VV', const Color(0xFFEFF6FF), const Color(0xFF3B82F6)),
-          const Divider(height: 24),
-          _buildWorkloadItem('Meet Kathriya', 'Electrical', '3 tasks', 'MK', const Color(0xFFEFF6FF), const Color(0xFF3B82F6)),
-          const Divider(height: 24),
-          _buildWorkloadItem('Khush Dobariya', 'HVAC', '5 tasks', 'KD', const Color(0xFFEFF6FF), const Color(0xFF3B82F6)),
-          const Divider(height: 24),
-          _buildWorkloadItem('Dev Chuhan', 'Mechanical', '2 tasks', 'DC', const Color(0xFFEFF6FF), const Color(0xFF3B82F6)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildWorkloadItem(String name, String role, String tasks, String initials, Color circleBg, Color circleText) {
-    return Row(
-      children: [
-        CircleAvatar(
-          backgroundColor: circleBg,
-          child: Text(initials, style: TextStyle(color: circleText, fontWeight: FontWeight.bold, fontSize: 12)),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-              Text(role, style: const TextStyle(color: Colors.grey, fontSize: 12)),
-            ],
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF1F5F9),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(tasks, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-        ),
-      ],
-    );
-  }
-

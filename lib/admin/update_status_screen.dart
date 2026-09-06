@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../services/database_service.dart';
 
 class UpdateStatusScreen extends StatefulWidget {
   final String requestId;
@@ -9,8 +11,37 @@ class UpdateStatusScreen extends StatefulWidget {
 }
 
 class _UpdateStatusScreenState extends State<UpdateStatusScreen> {
+  final DatabaseService _db = DatabaseService();
+  final TextEditingController _notesController = TextEditingController();
+  final TextEditingController _dateController = TextEditingController();
+  
   String selectedStatus = 'Completed';
   bool notifyRequester = true;
+  bool _isLoading = false;
+
+  @override
+  void dispose() {
+    _notesController.dispose();
+    _dateController.dispose();
+    super.dispose();
+  }
+
+  void _updateStatus() async {
+    setState(() => _isLoading = true);
+    try {
+      await _db.updateRequestStatus(
+        widget.requestId, 
+        selectedStatus, 
+        notes: _notesController.text,
+        completionDate: selectedStatus == 'Completed' ? _dateController.text : null
+      );
+      Navigator.pop(context);
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,14 +60,13 @@ class _UpdateStatusScreenState extends State<UpdateStatusScreen> {
         ),
         centerTitle: true,
       ),
-      body: SingleChildScrollView(
+      body: _isLoading 
+        ? const Center(child: CircularProgressIndicator())
+        : SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Request ID Card
             _buildInfoCard(),
-
-            // Progress Stepper
             _buildProgressStepper(),
 
             const Padding(
@@ -47,15 +77,12 @@ class _UpdateStatusScreenState extends State<UpdateStatusScreen> {
               ),
             ),
 
-            // Status Options
             _buildStatusOption('In Progress', 'Work is ongoing', const Color(0xFFDB2777)),
             _buildStatusOption('Completed', 'Work done successfully', const Color(0xFF16A34A)),
             _buildStatusOption('Rejected', 'Cannot be fulfilled', const Color(0xFFDC2626)),
 
-            // Conditional Fields
             _buildFormFields(),
 
-            // Bottom Buttons
             Padding(
               padding: const EdgeInsets.all(16.0),
               child: Column(
@@ -64,7 +91,7 @@ class _UpdateStatusScreenState extends State<UpdateStatusScreen> {
                     width: double.infinity,
                     height: 56,
                     child: ElevatedButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: _updateStatus,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF2463EB),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -110,11 +137,6 @@ class _UpdateStatusScreenState extends State<UpdateStatusScreen> {
           const Text('REQUEST', style: TextStyle(color: Colors.grey, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
           const SizedBox(height: 8),
           Text(widget.requestId, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4),
-          Text(
-            'Compressor oil leakage · Air Compressor #2',
-            style: TextStyle(color: Colors.grey[600], fontSize: 14),
-          ),
         ],
       ),
     );
@@ -130,20 +152,13 @@ class _UpdateStatusScreenState extends State<UpdateStatusScreen> {
         borderRadius: BorderRadius.circular(16),
         boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const Text('Progress', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _buildStep('Pending', true, true),
-              _buildStep('Assigned', true, true),
-              _buildStep('In Progress', false, true, number: '3'),
-              _buildStep('Completed', false, false, number: '4'),
-            ],
-          ),
+          _buildStep('Pending', true, true),
+          _buildStep('Assigned', true, true),
+          _buildStep('In Progress', selectedStatus != 'Pending', true, number: '3'),
+          _buildStep('Completed', selectedStatus == 'Completed', false, number: '4'),
         ],
       ),
     );
@@ -160,21 +175,21 @@ class _UpdateStatusScreenState extends State<UpdateStatusScreen> {
                 width: 28,
                 height: 28,
                 decoration: BoxDecoration(
-                  color: isDone ? const Color(0xFF16A34A) : (number == '3' ? const Color(0xFF2463EB) : Colors.white),
+                  color: isDone ? const Color(0xFF16A34A) : Colors.white,
                   shape: BoxShape.circle,
-                  border: Border.all(color: isDone || number == '3' ? Colors.transparent : const Color(0xFFF1F5F9), width: 2),
+                  border: Border.all(color: isDone ? Colors.transparent : const Color(0xFFF1F5F9), width: 2),
                 ),
                 child: Center(
                   child: isDone
                       ? const Icon(Icons.check, color: Colors.white, size: 16)
-                      : Text(number!, style: TextStyle(color: number == '3' ? Colors.white : Colors.grey[400], fontSize: 12, fontWeight: FontWeight.bold)),
+                      : Text(number!, style: TextStyle(color: Colors.grey[400], fontSize: 12, fontWeight: FontWeight.bold)),
                 ),
               ),
               Expanded(child: Container(height: 2, color: showLine ? (isDone ? const Color(0xFF16A34A) : const Color(0xFFF1F5F9)) : Colors.transparent)),
             ],
           ),
           const SizedBox(height: 8),
-          Text(label, style: TextStyle(color: isDone ? const Color(0xFF16A34A) : (number == '3' ? const Color(0xFF2463EB) : Colors.grey[400]), fontSize: 11, fontWeight: FontWeight.bold)),
+          Text(label, style: TextStyle(color: isDone ? const Color(0xFF16A34A) : Colors.grey[400], fontSize: 11, fontWeight: FontWeight.bold)),
         ],
       ),
     );
@@ -236,13 +251,14 @@ class _UpdateStatusScreenState extends State<UpdateStatusScreen> {
           if (selectedStatus == 'Completed') ...[
             const Text('COMPLETION DATE', style: TextStyle(color: Colors.grey, fontSize: 12, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            _buildDateField('05-08-2025'),
+            _buildDateField(_dateController),
             const SizedBox(height: 20),
           ],
           Text(selectedStatus == 'Rejected' ? 'REJECTION REASON *' : 'WORK DONE / NOTES *',
               style: const TextStyle(color: Colors.grey, fontSize: 12, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           TextFormField(
+            controller: _notesController,
             maxLines: 4,
             decoration: InputDecoration(
               hintText: selectedStatus == 'Rejected' ? 'Explain the reason for rejection...' : 'Describe the work done...',
@@ -273,10 +289,23 @@ class _UpdateStatusScreenState extends State<UpdateStatusScreen> {
     );
   }
 
-  Widget _buildDateField(String value) {
+  Widget _buildDateField(TextEditingController controller) {
     return TextFormField(
-      initialValue: value,
+      controller: controller,
       readOnly: true,
+      onTap: () async {
+        DateTime? picked = await showDatePicker(
+          context: context,
+          initialDate: DateTime.now(),
+          firstDate: DateTime(2000),
+          lastDate: DateTime(2100),
+        );
+        if (picked != null) {
+          setState(() {
+            controller.text = "${picked.day}-${picked.month}-${picked.year}";
+          });
+        }
+      },
       decoration: InputDecoration(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         suffixIcon: const Icon(Icons.calendar_today_outlined, size: 20, color: Colors.black87),

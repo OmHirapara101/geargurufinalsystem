@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../services/database_service.dart';
 
 class TechUpdateStatusScreen extends StatefulWidget {
   final String requestId;
@@ -9,8 +11,34 @@ class TechUpdateStatusScreen extends StatefulWidget {
 }
 
 class _TechUpdateStatusScreenState extends State<TechUpdateStatusScreen> {
+  final DatabaseService _db = DatabaseService();
+  final TextEditingController _notesController = TextEditingController();
+  
   String selectedStatus = 'In Progress';
   bool notifyAdmin = true;
+  bool _isLoading = false;
+
+  @override
+  void dispose() {
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  void _updateStatus() async {
+    setState(() => _isLoading = true);
+    try {
+      await _db.updateRequestStatus(
+        widget.requestId, 
+        selectedStatus, 
+        notes: _notesController.text,
+      );
+      Navigator.pop(context);
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,14 +57,13 @@ class _TechUpdateStatusScreenState extends State<TechUpdateStatusScreen> {
         ),
         centerTitle: true,
       ),
-      body: SingleChildScrollView(
+      body: _isLoading 
+        ? const Center(child: CircularProgressIndicator())
+        : SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Task Info Card
             _buildInfoCard(),
-
-            // Progress Stepper
             _buildProgressStepper(),
 
             const Padding(
@@ -47,15 +74,12 @@ class _TechUpdateStatusScreenState extends State<TechUpdateStatusScreen> {
               ),
             ),
 
-            // Status Options
             _buildStatusOption('In Progress', 'I am currently working on this', const Color(0xFFDB2777)),
             _buildStatusOption('Completed', 'Task finished successfully', const Color(0xFF16A34A)),
             _buildStatusOption('On Hold', 'Waiting for parts or assistance', const Color(0xFFEAB308)),
 
-            // Conditional Fields
             _buildFormFields(),
 
-            // Bottom Buttons
             Padding(
               padding: const EdgeInsets.all(16.0),
               child: Column(
@@ -64,7 +88,7 @@ class _TechUpdateStatusScreenState extends State<TechUpdateStatusScreen> {
                     width: double.infinity,
                     height: 56,
                     child: ElevatedButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: _updateStatus,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF2463EB),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -110,11 +134,6 @@ class _TechUpdateStatusScreenState extends State<TechUpdateStatusScreen> {
           const Text('CURRENT TASK', style: TextStyle(color: Colors.grey, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
           const SizedBox(height: 8),
           Text(widget.requestId, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4),
-          Text(
-            'Compressor oil leakage · Air Compressor #2',
-            style: TextStyle(color: Colors.grey[600], fontSize: 14),
-          ),
         ],
       ),
     );
@@ -236,6 +255,7 @@ class _TechUpdateStatusScreenState extends State<TechUpdateStatusScreen> {
               style: const TextStyle(color: Colors.grey, fontSize: 12, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           TextFormField(
+            controller: _notesController,
             maxLines: 4,
             decoration: InputDecoration(
               hintText: selectedStatus == 'On Hold' ? 'Explain why the task is paused...' : 'Describe what you did...',

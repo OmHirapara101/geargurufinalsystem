@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/request_model.dart';
+import 'package:intl/intl.dart';
 
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
@@ -8,7 +11,7 @@ class CalendarScreen extends StatefulWidget {
 }
 
 class _CalendarScreenState extends State<CalendarScreen> {
-  DateTime selectedDate = DateTime(2025, 8, 4);
+  DateTime selectedDate = DateTime.now();
 
   @override
   Widget build(BuildContext context) {
@@ -37,12 +40,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _buildNavButton(Icons.chevron_left),
-                  const Text(
-                    'August 2025',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  _buildNavButton(Icons.chevron_left, () {
+                    setState(() => selectedDate = DateTime(selectedDate.year, selectedDate.month - 1));
+                  }),
+                  Text(
+                    DateFormat('MMMM yyyy').format(selectedDate),
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                   ),
-                  _buildNavButton(Icons.chevron_right),
+                  _buildNavButton(Icons.chevron_right, () {
+                    setState(() => selectedDate = DateTime(selectedDate.year, selectedDate.month + 1));
+                  }),
                 ],
               ),
             ),
@@ -60,7 +67,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ),
               child: Column(
                 children: [
-                  // Days of week
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
@@ -75,7 +81,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         .toList(),
                   ),
                   const SizedBox(height: 16),
-                  // Dates Grid (Sample for August 2025)
                   _buildCalendarGrid(),
                 ],
               ),
@@ -91,22 +96,44 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   _buildLegendItem('Breakdown', Colors.red),
                   _buildLegendItem('Preventive', Colors.blue),
                   _buildLegendItem('Corrective', Colors.orange),
-                  _buildLegendItem('Scheduled', Colors.purple),
                 ],
               ),
             ),
 
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 32, 16, 16),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 32, 16, 16),
               child: Text(
-                'Events · 2025-08-04',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                'Events · ${DateFormat('yyyy-MM-dd').format(selectedDate)}',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
             ),
 
-            // Events List
-            _buildEventCard('Compressor Oil Leak', 'Viraj Vaja', 'Breakdown', Colors.red),
-            _buildEventCard('CNC Preventive Maint.', 'Meet Kathriya', 'Preventive', Colors.blue),
+            // Dynamic Events List
+            StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance.collection('requests').snapshots(),
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                
+                final events = snapshot.data!.docs.where((doc) {
+                  final data = doc.data() as Map<String, dynamic>;
+                  final date = (data['createdAt'] as Timestamp).toDate();
+                  return date.year == selectedDate.year && date.month == selectedDate.month && date.day == selectedDate.day;
+                }).toList();
+
+                if (events.isEmpty) return const Padding(padding: EdgeInsets.all(16), child: Text("No events scheduled for this day"));
+
+                return Column(
+                  children: events.map((doc) {
+                    final req = RequestModel.fromMap(doc.data() as Map<String, dynamic>, doc.id);
+                    Color color = Colors.blue;
+                    if (req.type == 'Breakdown') color = Colors.red;
+                    if (req.type == 'Corrective') color = Colors.orange;
+
+                    return _buildEventCard(req.title, req.technicianName ?? 'Unassigned', req.status, color);
+                  }).toList(),
+                );
+              }
+            ),
             const SizedBox(height: 20),
           ],
         ),
@@ -114,7 +141,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  Widget _buildNavButton(IconData icon) {
+  Widget _buildNavButton(IconData icon, VoidCallback onPressed) {
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xFFF1F5F9),
@@ -122,87 +149,94 @@ class _CalendarScreenState extends State<CalendarScreen> {
       ),
       child: IconButton(
         icon: Icon(icon, color: Colors.black),
-        onPressed: () {},
+        onPressed: onPressed,
       ),
     );
   }
 
   Widget _buildCalendarGrid() {
-    // Starting with empty spaces for Su-Th (Aug 1st 2025 is Friday)
-    // 1st is Friday (index 5)
-    List<Widget> days = [];
-    for (int i = 0; i < 5; i++) {
-      days.add(const Expanded(child: SizedBox()));
-    }
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance.collection('requests').snapshots(),
+      builder: (context, snapshot) {
+        int daysInMonth = DateTime(selectedDate.year, selectedDate.month + 1, 0).day;
+        DateTime firstDay = DateTime(selectedDate.year, selectedDate.month, 1);
+        int startWeekday = firstDay.weekday % 7;
 
-    // Days 1 to 31
-    for (int i = 1; i <= 31; i++) {
-      bool isSelected = i == 4;
-      List<Color> indicators = [];
-      if (i == 4) indicators.add(Colors.red);
-      if (i == 5) indicators.add(Colors.purple);
-      if (i == 6) indicators.add(Colors.blue);
-      if (i == 8) {
-        indicators.add(Colors.orange);
-        indicators.add(Colors.purple);
-      }
-      if (i == 11) indicators.add(Colors.blue);
-      if (i == 15) indicators.add(Colors.purple);
-      if (i == 15) indicators.add(Colors.orange);
+        List<Widget> days = [];
+        for (int i = 0; i < startWeekday; i++) {
+          days.add(const Expanded(child: SizedBox()));
+        }
 
-      days.add(Expanded(
-        child: Column(
-          children: [
-            Container(
-              height: 32,
-              width: 32,
-              decoration: BoxDecoration(
-                color: isSelected ? const Color(0xFF2463EB) : Colors.transparent,
-                shape: BoxShape.circle,
-              ),
-              child: Center(
-                child: Text(
-                  '$i',
-                  style: TextStyle(
-                    color: isSelected ? Colors.white : Colors.black87,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: indicators
-                  .map((color) => Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 1),
-                        height: 3,
-                        width: 12,
-                        decoration: BoxDecoration(
-                          color: color,
-                          borderRadius: BorderRadius.circular(2),
+        Map<int, List<Color>> indicatorsMap = {};
+        if (snapshot.hasData) {
+          for (var doc in snapshot.data!.docs) {
+            final data = doc.data() as Map<String, dynamic>;
+            final date = (data['createdAt'] as Timestamp).toDate();
+            if (date.year == selectedDate.year && date.month == selectedDate.month) {
+              Color color = Colors.blue;
+              if (data['type'] == 'Breakdown') color = Colors.red;
+              if (data['type'] == 'Corrective') color = Colors.orange;
+              
+              indicatorsMap.putIfAbsent(date.day, () => []).add(color);
+            }
+          }
+        }
+
+        for (int i = 1; i <= daysInMonth; i++) {
+          bool isSelected = i == selectedDate.day;
+          List<Color> indicators = indicatorsMap[i] ?? [];
+
+          days.add(Expanded(
+            child: GestureDetector(
+              onTap: () => setState(() => selectedDate = DateTime(selectedDate.year, selectedDate.month, i)),
+              child: Column(
+                children: [
+                  Container(
+                    height: 32,
+                    width: 32,
+                    decoration: BoxDecoration(
+                      color: isSelected ? const Color(0xFF2463EB) : Colors.transparent,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: Text(
+                        '$i',
+                        style: TextStyle(
+                          color: isSelected ? Colors.white : Colors.black87,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                         ),
-                      ))
-                  .toList(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: indicators.take(3).map((color) => Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 1),
+                      height: 3, width: 8,
+                      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
+                    )).toList(),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ));
-    }
+          ));
+        }
 
-    // Padding for the last row
-    int remaining = (7 - (days.length % 7)) % 7;
-    for (int i = 0; i < remaining; i++) {
-      days.add(const Expanded(child: SizedBox()));
-    }
+        int remaining = (7 - (days.length % 7)) % 7;
+        for (int i = 0; i < remaining; i++) {
+          days.add(const Expanded(child: SizedBox()));
+        }
 
-    List<Widget> rows = [];
-    for (int i = 0; i < days.length; i += 7) {
-      rows.add(Row(children: days.sublist(i, i + 7)));
-    }
+        List<Widget> rows = [];
+        for (int i = 0; i < days.length; i += 7) {
+          rows.add(Row(children: days.sublist(i, i + 7)));
+        }
 
-    return Column(children: rows);
+        return Column(children: rows);
+      }
+    );
   }
 
   Widget _buildLegendItem(String label, Color color) {

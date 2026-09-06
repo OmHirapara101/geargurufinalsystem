@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'request_details_screen.dart';
 import 'update_status_screen.dart';
 import '../common/new_request_screen.dart';
+import '../services/database_service.dart';
+import '../models/request_model.dart';
 
 class RequestsScreen extends StatefulWidget {
   const RequestsScreen({super.key});
@@ -11,7 +13,9 @@ class RequestsScreen extends StatefulWidget {
 }
 
 class _RequestsScreenState extends State<RequestsScreen> {
+  final DatabaseService _db = DatabaseService();
   String selectedFilter = 'All';
+  String searchQuery = '';
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +55,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
           Padding(
             padding: const EdgeInsets.all(16.0),
             child: TextField(
+              onChanged: (val) => setState(() => searchQuery = val.toLowerCase()),
               decoration: InputDecoration(
                 hintText: 'Search requests...',
                 prefixIcon: const Icon(Icons.search, color: Colors.grey),
@@ -70,111 +75,98 @@ class _RequestsScreenState extends State<RequestsScreen> {
           ),
 
           // Filters
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                _buildFilterChip('All', '6'),
-                _buildFilterChip('Pending', '1'),
-                _buildFilterChip('In Progress', '1'),
-                _buildFilterChip('Completed', '2'),
-              ],
-            ),
+          StreamBuilder<List<RequestModel>>(
+            stream: _db.getRequests(),
+            builder: (context, snapshot) {
+              int all = snapshot.hasData ? snapshot.data!.length : 0;
+              int pending = snapshot.hasData ? snapshot.data!.where((r) => r.status == 'Pending').length : 0;
+              int inProgress = snapshot.hasData ? snapshot.data!.where((r) => r.status == 'In Progress').length : 0;
+              int completed = snapshot.hasData ? snapshot.data!.where((r) => r.status == 'Completed').length : 0;
+
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    _buildFilterChip('All', all.toString()),
+                    _buildFilterChip('Pending', pending.toString()),
+                    _buildFilterChip('In Progress', inProgress.toString()),
+                    _buildFilterChip('Completed', completed.toString()),
+                  ],
+                ),
+              );
+            }
           ),
 
           const SizedBox(height: 16),
 
           // Request List
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                _buildRequestCard(
-                  context,
-                  'Compressor oil leakage',
-                  'REQ-2041 · Air Compressor #2',
-                  'In Progress',
-                  'Breakdown',
-                  'High',
-                  'VV',
-                  '04 Aug',
-                  const Color(0xFFFCE7F3),
-                  const Color(0xFFDB2777),
-                  Colors.red,
-                ),
-                _buildRequestCard(
-                  context,
-                  'CNC preventive maintenance',
-                  'REQ-2040 · CNC Mill #1',
-                  'Assigned',
-                  'Preventive',
-                  'Medium',
-                  'MK',
-                  '04 Aug',
-                  const Color(0xFFDBEAFE),
-                  const Color(0xFF2563EB),
-                  Colors.blue,
-                ),
-                _buildRequestCard(
-                  context,
-                  'Hydraulic pressure drop issue',
-                  'REQ-2039 · Hydraulic Press',
-                  'Completed',
-                  'Corrective',
-                  'High',
-                  'KD',
-                  '03 Aug',
-                  const Color(0xFFDCFCE7),
-                  const Color(0xFF16A34A),
-                  Colors.orange,
-                ),
-                _buildRequestCard(
-                  context,
-                  'Belt alignment check required',
-                  'REQ-2038 · Conveyor Belt A',
-                  'Pending',
-                  'Preventive',
-                  'Low',
-                  null,
-                  '03 Aug',
-                  const Color(0xFFFEF9C3),
-                  const Color(0xFFCA8A04),
-                  Colors.blue,
-                ),
-                _buildRequestCard(
-                  context,
-                  'Generator startup failure',
-                  'REQ-2037 · Generator #3',
-                  'Rejected',
-                  'Breakdown',
-                  'High',
-                  'DC',
-                  '02 Aug',
-                  const Color(0xFFFEE2E2),
-                  const Color(0xFFDC2626),
-                  Colors.red,
-                ),
-                _buildRequestCard(
-                  context,
-                  'HVAC filter replacement',
-                  'REQ-2036 · HVAC Unit #2',
-                  'Completed',
-                  'Preventive',
-                  'Low',
-                  'RD',
-                  '01 Aug',
-                  const Color(0xFFDCFCE7),
-                  const Color(0xFF16A34A),
-                  Colors.blue,
-                ),
-                const SizedBox(height: 16),
-              ],
+            child: StreamBuilder<List<RequestModel>>(
+              stream: _db.getRequests(),
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                
+                final allRequests = snapshot.data!;
+                final filteredRequests = allRequests.where((req) {
+                  bool matchesFilter = selectedFilter == 'All' || req.status == selectedFilter;
+                  bool matchesSearch = req.title.toLowerCase().contains(searchQuery) || 
+                                     req.id.toLowerCase().contains(searchQuery) ||
+                                     req.equipmentName.toLowerCase().contains(searchQuery);
+                  return matchesFilter && matchesSearch;
+                }).toList();
+
+                if (filteredRequests.isEmpty) {
+                  return const Center(child: Text("No requests found"));
+                }
+
+                return ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: filteredRequests.length,
+                  itemBuilder: (context, index) {
+                    final req = filteredRequests[index];
+                    
+                    Color statusBg = const Color(0xFFF1F5F9);
+                    Color statusColor = Colors.grey;
+                    if (req.status == 'In Progress') { statusBg = const Color(0xFFFCE7F3); statusColor = const Color(0xFFDB2777); }
+                    else if (req.status == 'Assigned') { statusBg = const Color(0xFFDBEAFE); statusColor = const Color(0xFF2563EB); }
+                    else if (req.status == 'Completed') { statusBg = const Color(0xFFDCFCE7); statusColor = const Color(0xFF16A34A); }
+                    else if (req.status == 'Pending') { statusBg = const Color(0xFFFEF9C3); statusColor = const Color(0xFFCA8A04); }
+                    else if (req.status == 'Rejected') { statusBg = const Color(0xFFFEE2E2); statusColor = const Color(0xFFDC2626); }
+
+                    Color typeDotColor = Colors.blue;
+                    if (req.type == 'Breakdown') typeDotColor = Colors.red;
+                    if (req.type == 'Corrective') typeDotColor = Colors.orange;
+
+                    String dateStr = "${req.createdAt.day} ${_getMonth(req.createdAt.month)}";
+
+                    return _buildRequestCard(
+                      context,
+                      req.id,
+                      req.title,
+                      '${req.id} · ${req.equipmentName}',
+                      req.status,
+                      req.type,
+                      req.priority,
+                      req.technicianName != null ? req.technicianName!.split(' ').map((e) => e[0]).join() : null,
+                      dateStr,
+                      statusBg,
+                      statusColor,
+                      typeDotColor,
+                    );
+                  },
+                );
+              }
             ),
           ),
         ],
       ),
     );
+  }
+
+  String _getMonth(int month) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return months[month - 1];
   }
 
   Widget _buildFilterChip(String label, String count) {
@@ -225,6 +217,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
 
   Widget _buildRequestCard(
     BuildContext context,
+    String id,
     String title,
     String subtitle,
     String status,
@@ -238,7 +231,6 @@ class _RequestsScreenState extends State<RequestsScreen> {
   ) {
     return GestureDetector(
       onTap: () {
-        String id = subtitle.split(' · ')[0];
         Navigator.push(
           context,
           MaterialPageRoute(builder: (context) => RequestDetailsScreen(requestId: id)),

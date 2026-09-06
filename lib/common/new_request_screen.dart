@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import '../models/request_model.dart';
+import '../services/database_service.dart';
 
 class NewRequestScreen extends StatefulWidget {
   const NewRequestScreen({super.key});
@@ -8,17 +12,58 @@ class NewRequestScreen extends StatefulWidget {
 }
 
 class _NewRequestScreenState extends State<NewRequestScreen> {
-  String? selectedEquipment;
+  final DatabaseService _db = DatabaseService();
+  final TextEditingController _titleController = TextEditingController();
+  final TextEditingController _descController = TextEditingController();
+  
+  String? selectedEquipmentId;
+  String? selectedEquipmentName;
   String selectedType = 'Breakdown';
   String selectedPriority = 'Medium';
+  bool _isLoading = false;
 
-  final List<String> equipmentList = [
-    'Air Compressor #2',
-    'CNC Mill #1',
-    'Hydraulic Press',
-    'Water Pump Station',
-    'Lathe Machine #4'
-  ];
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descController.dispose();
+    super.dispose();
+  }
+
+  void _submitRequest() async {
+    if (_titleController.text.isEmpty || selectedEquipmentId == null || _descController.text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please fill all required fields')));
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      final userDoc = await FirebaseFirestore.instance.collection('users').doc(user?.uid).get();
+      final userName = userDoc.data()?['name'] ?? 'Unknown User';
+
+      final request = RequestModel(
+        id: 'REQ-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+        title: _titleController.text,
+        description: _descController.text,
+        equipmentId: selectedEquipmentId!,
+        equipmentName: selectedEquipmentName!,
+        requesterId: user!.uid,
+        requesterName: userName,
+        status: 'Pending',
+        type: selectedType,
+        priority: selectedPriority,
+        createdAt: DateTime.now(),
+      );
+
+      await _db.addRequest(request);
+      Navigator.pop(context);
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,24 +80,37 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
           'New Maintenance Request',
           style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
         ),
-        centerTitle: false,
       ),
-      body: SingleChildScrollView(
+      body: _isLoading 
+        ? const Center(child: CircularProgressIndicator())
+        : SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.all(20.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildLabel('Request Title *'),
-              _buildTextField('Briefly describe the issue...'),
+              _buildTextField(_titleController, 'Briefly describe the issue...'),
               const SizedBox(height: 24),
               
               _buildLabel('Equipment *'),
-              _buildDropdown(
-                hint: 'Select equipment...',
-                value: selectedEquipment,
-                items: equipmentList,
-                onChanged: (val) => setState(() => selectedEquipment = val),
+              StreamBuilder<QuerySnapshot>(
+                stream: FirebaseFirestore.instance.collection('equipment').snapshots(),
+                builder: (context, snapshot) {
+                  if (!snapshot.hasData) return const LinearProgressIndicator();
+                  final equipment = snapshot.data!.docs;
+                  return _buildDropdown(
+                    hint: 'Select equipment...',
+                    value: selectedEquipmentId,
+                    items: equipment.map((doc) => {'id': doc.id, 'name': doc['name'] as String}).toList(),
+                    onChanged: (val) {
+                      setState(() {
+                        selectedEquipmentId = val;
+                        selectedEquipmentName = equipment.firstWhere((e) => e.id == val)['name'];
+                      });
+                    },
+                  );
+                }
               ),
               const SizedBox(height: 24),
               
@@ -63,7 +121,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _buildLabel('Type'),
-                        _buildDropdown(
+                        _buildSimpleDropdown(
                           value: selectedType,
                           items: ['Breakdown', 'Preventive', 'Corrective'],
                           onChanged: (val) => setState(() => selectedType = val!),
@@ -77,7 +135,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _buildLabel('Priority'),
-                        _buildDropdown(
+                        _buildSimpleDropdown(
                           value: selectedPriority,
                           items: ['Low', 'Medium', 'High', 'Urgent'],
                           onChanged: (val) => setState(() => selectedPriority = val!),
@@ -90,14 +148,14 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
               const SizedBox(height: 24),
               
               _buildLabel('Description *'),
-              _buildTextField('Describe the issue in detail...', maxLines: 5),
+              _buildTextField(_descController, 'Describe the issue in detail...', maxLines: 5),
               const SizedBox(height: 40),
               
               SizedBox(
                 width: double.infinity,
                 height: 56,
                 child: ElevatedButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: _submitRequest,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF2463EB),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -121,17 +179,14 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         label,
-        style: const TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.bold,
-          color: Color(0xFF1E293B),
-        ),
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
       ),
     );
   }
 
-  Widget _buildTextField(String hint, {int maxLines = 1}) {
+  Widget _buildTextField(TextEditingController controller, String hint, {int maxLines = 1}) {
     return TextFormField(
+      controller: controller,
       maxLines: maxLines,
       decoration: InputDecoration(
         hintText: hint,
@@ -139,14 +194,8 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         contentPadding: const EdgeInsets.all(16),
         filled: true,
         fillColor: Colors.white,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
       ),
     );
   }
@@ -154,7 +203,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   Widget _buildDropdown({
     String? hint,
     String? value,
-    required List<String> items,
+    required List<Map<String, String>> items,
     required Function(String?) onChanged,
   }) {
     return Container(
@@ -168,6 +217,34 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         child: DropdownButton<String>(
           value: value,
           hint: hint != null ? Text(hint, style: TextStyle(color: Colors.grey[400], fontSize: 14)) : null,
+          isExpanded: true,
+          items: items.map((item) {
+            return DropdownMenuItem<String>(
+              value: item['id'],
+              child: Text(item['name']!, style: const TextStyle(fontSize: 15)),
+            );
+          }).toList(),
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSimpleDropdown({
+    required String value,
+    required List<String> items,
+    required Function(String?) onChanged,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: value,
           isExpanded: true,
           items: items.map((String item) {
             return DropdownMenuItem<String>(

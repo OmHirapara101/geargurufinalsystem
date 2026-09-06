@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/user_model.dart';
+import '../services/auth_service.dart';
 
 class TeamsScreen extends StatefulWidget {
   const TeamsScreen({super.key});
@@ -8,7 +11,9 @@ class TeamsScreen extends StatefulWidget {
 }
 
 class _TeamsScreenState extends State<TeamsScreen> {
-  int? expandedIndex = 0; // First one expanded by default
+  final AuthService _authService = AuthService();
+  String? expandedSection;
+  bool _isCreatingUser = false;
 
   @override
   Widget build(BuildContext context) {
@@ -21,18 +26,12 @@ class _TeamsScreenState extends State<TeamsScreen> {
           icon: const Icon(Icons.arrow_back_ios, size: 20, color: Colors.black),
           onPressed: () {},
         ),
-        title: const Text(
-          'Teams',
-          style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-        ),
+        title: const Text('Teams & Users', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
         centerTitle: true,
         actions: [
           TextButton(
-            onPressed: () {},
-            child: const Text(
-              '+ Team',
-              style: TextStyle(color: Color(0xFF2463EB), fontWeight: FontWeight.bold, fontSize: 16),
-            ),
+            onPressed: _showAddUserDialog,
+            child: const Text('+ Add', style: TextStyle(color: Color(0xFF2463EB), fontWeight: FontWeight.bold, fontSize: 16)),
           ),
           const SizedBox(width: 8),
         ],
@@ -40,71 +39,58 @@ class _TeamsScreenState extends State<TeamsScreen> {
       body: SingleChildScrollView(
         child: Column(
           children: [
-            // Summary Row
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Row(
-                children: [
-                  _buildSummaryItem('3', 'Teams'),
-                  const SizedBox(width: 12),
-                  _buildSummaryItem('7', 'Members'),
-                  const SizedBox(width: 12),
-                  _buildSummaryItem('5', 'On Shift'),
-                  const SizedBox(width: 12),
-                  _buildSummaryItem('18', 'Tasks'),
-                ],
-              ),
-            ),
-
-            // Team List
-            _buildTeamCard(
-              index: 0,
-              title: 'Mechanical Team',
-              lead: 'Viraj Vaja',
-              membersCount: 3,
-              tasks: '7 tasks',
-              icon: Icons.settings_outlined,
-              iconBg: const Color(0xFFEFF6FF),
-              iconColor: const Color(0xFF2463EB),
-              members: [
-                _Member('Viraj Vaja', 'Team Lead', 'VV', true, '4 tasks'),
-                _Member('Dev Chuhan', 'Senior Technician', 'DC', true, '2 tasks'),
-                _Member('Raj Vaja', 'Junior Technician', 'RV', false, '1 tasks'),
-              ],
-            ),
-
-            _buildTeamCard(
-              index: 1,
-              title: 'Electrical Team',
-              lead: 'Meet Kathriya',
-              membersCount: 2,
-              tasks: '6 tasks',
-              icon: Icons.bolt_outlined,
-              iconBg: const Color(0xFFFFF1F2),
-              iconColor: const Color(0xFFE11D48),
-              members: [
-                _Member('Meet Kathriya', 'Team Lead', 'MK', true, '3 tasks'),
-                _Member('Ramanshu Dhanani', 'Senior Technician', 'RD', true, '3 tasks'),
-              ],
-            ),
-
-            _buildTeamCard(
-              index: 2,
-              title: 'HVAC & Utilities',
-              lead: 'Khush Dobariya',
-              membersCount: 1,
-              tasks: '5 tasks',
-              icon: Icons.thermostat_outlined,
-              iconBg: const Color(0xFFF0FDF4),
-              iconColor: const Color(0xFF16A34A),
-              members: [
-                _Member('Khush Dobariya', 'Team Lead', 'KD', true, '5 tasks'),
-              ],
-            ),
+            _buildSummaryRow(),
+            _buildTeamSection('Mechanical'),
+            _buildTeamSection('Electrical'),
+            _buildTeamSection('HVAC'),
+            _buildRegularUsersSection(),
             const SizedBox(height: 20),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildSummaryRow() {
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance.collection('users').snapshots(),
+      builder: (context, userSnapshot) {
+        return StreamBuilder<QuerySnapshot>(
+          stream: FirebaseFirestore.instance.collection('requests').snapshots(),
+          builder: (context, reqSnapshot) {
+            int technicians = 0;
+            int regularUsers = 0;
+            int onShift = 0;
+            int totalTasks = 0;
+
+            if (userSnapshot.hasData) {
+              technicians = userSnapshot.data!.docs.where((d) => d['role'] == 'Technician').length;
+              regularUsers = userSnapshot.data!.docs.where((d) => d['role'] == 'User').length;
+              // On Shift can be based on a boolean field in Firestore if you have one, or role count for now
+              onShift = technicians; // Assuming techs are currently "on shift" for design
+            }
+
+            if (reqSnapshot.hasData) {
+              totalTasks = reqSnapshot.data!.docs.where((d) => d['status'] != 'Completed' && d['status'] != 'Rejected').length;
+            }
+
+            return Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Row(
+                children: [
+                  _buildSummaryItem(technicians.toString(), 'Techs'),
+                  const SizedBox(width: 12),
+                  _buildSummaryItem(regularUsers.toString(), 'Users'),
+                  const SizedBox(width: 12),
+                  _buildSummaryItem(onShift.toString(), 'On Shift'),
+                  const SizedBox(width: 12),
+                  _buildSummaryItem(totalTasks.toString(), 'Tasks'),
+                ],
+              ),
+            );
+          }
+        );
+      }
     );
   }
 
@@ -128,19 +114,9 @@ class _TeamsScreenState extends State<TeamsScreen> {
     );
   }
 
-  Widget _buildTeamCard({
-    required int index,
-    required String title,
-    required String lead,
-    required int membersCount,
-    required String tasks,
-    required IconData icon,
-    required Color iconBg,
-    required Color iconColor,
-    required List<_Member> members,
-  }) {
-    bool isExpanded = expandedIndex == index;
-
+  Widget _buildTeamSection(String teamName) {
+    String sectionId = 'tech_$teamName';
+    bool isExpanded = expandedSection == sectionId;
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       decoration: BoxDecoration(
@@ -150,146 +126,227 @@ class _TeamsScreenState extends State<TeamsScreen> {
       ),
       child: Column(
         children: [
-          // Header
-          InkWell(
-            onTap: () {
-              setState(() {
-                expandedIndex = isExpanded ? null : index;
-              });
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(12)),
-                    child: Icon(icon, color: iconColor, size: 24),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                        const SizedBox(height: 2),
-                        Text('Lead: $lead · $membersCount members', style: TextStyle(color: Colors.grey[500], fontSize: 13)),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(12)),
-                    child: Text(tasks, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                  ),
-                  const SizedBox(width: 8),
-                  Icon(isExpanded ? Icons.arrow_drop_up : Icons.arrow_drop_down, color: Colors.grey),
-                ],
-              ),
-            ),
+          ListTile(
+            onTap: () => setState(() => expandedSection = isExpanded ? null : sectionId),
+            leading: const Icon(Icons.engineering_outlined, color: Color(0xFF2463EB)),
+            title: Text('$teamName Team', style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('Technicians', style: TextStyle(fontSize: 12)),
+            trailing: Icon(isExpanded ? Icons.expand_less : Icons.expand_more),
           ),
-
-          // Expanded Content
-          if (isExpanded) ...[
-            const Divider(height: 1, color: Color(0xFFF1F5F9)),
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: members.length,
-              separatorBuilder: (context, i) => const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 72),
-              itemBuilder: (context, i) {
-                final member = members[i];
-                return Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 20,
-                        backgroundColor: const Color(0xFFEFF6FF),
-                        child: Text(member.initials, style: const TextStyle(color: Color(0xFF2563EB), fontWeight: FontWeight.bold, fontSize: 13)),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(member.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                            Text(member.role, style: TextStyle(color: Colors.grey[500], fontSize: 12)),
-                          ],
-                        ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: member.isOnShift ? const Color(0xFFDCFCE7) : const Color(0xFFF1F5F9),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              member.isOnShift ? 'On Shift' : 'Off Shift',
-                              style: TextStyle(
-                                color: member.isOnShift ? const Color(0xFF16A34A) : Colors.grey[600],
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(member.tasks, style: TextStyle(color: Colors.grey[500], fontSize: 12)),
-                        ],
-                      ),
-                    ],
-                  ),
+          if (isExpanded)
+            StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance
+                  .collection('users')
+                  .where('role', isEqualTo: 'Technician')
+                  .where('department', isEqualTo: teamName)
+                  .snapshots(),
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) return const LinearProgressIndicator();
+                final members = snapshot.data!.docs;
+                if (members.isEmpty) return const Padding(padding: EdgeInsets.all(16), child: Text("No technicians in this team", style: TextStyle(color: Colors.grey)));
+                
+                return Column(
+                  children: members.map((doc) => _buildUserListTile(doc)).toList(),
                 );
-              },
-            ),
-            const Divider(height: 1, color: Color(0xFFF1F5F9)),
-            // Buttons
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {},
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: Color(0xFFE2E8F0)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                      child: const Text('+ Member', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {},
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: Color(0xFFE2E8F0)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                      child: const Text('Edit Team', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+              }
+            )
         ],
       ),
     );
   }
-}
 
-class _Member {
-  final String name;
-  final String role;
-  final String initials;
-  final bool isOnShift;
-  final String tasks;
+  Widget _buildRegularUsersSection() {
+    String sectionId = 'regular_users';
+    bool isExpanded = expandedSection == sectionId;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
+      ),
+      child: Column(
+        children: [
+          ListTile(
+            onTap: () => setState(() => expandedSection = isExpanded ? null : sectionId),
+            leading: const Icon(Icons.person_outline, color: Colors.orange),
+            title: const Text('Regular Users', style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('Staff & Requesters', style: TextStyle(fontSize: 12)),
+            trailing: Icon(isExpanded ? Icons.expand_less : Icons.expand_more),
+          ),
+          if (isExpanded)
+            StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance
+                  .collection('users')
+                  .where('role', isEqualTo: 'User')
+                  .snapshots(),
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) return const LinearProgressIndicator();
+                final members = snapshot.data!.docs;
+                if (members.isEmpty) return const Padding(padding: EdgeInsets.all(16), child: Text("No regular users found", style: TextStyle(color: Colors.grey)));
+                
+                return Column(
+                  children: members.map((doc) => _buildUserListTile(doc)).toList(),
+                );
+              }
+            )
+        ],
+      ),
+    );
+  }
 
-  _Member(this.name, this.role, this.initials, this.isOnShift, this.tasks);
+  Widget _buildUserListTile(DocumentSnapshot doc) {
+    final data = doc.data() as Map<String, dynamic>;
+    final uid = doc.id;
+
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance.collection('requests').where('technicianId', isEqualTo: uid).snapshots(),
+      builder: (context, snapshot) {
+        int taskCount = snapshot.hasData ? snapshot.data!.docs.where((d) => d['status'] != 'Completed').length : 0;
+        
+        return ListTile(
+          leading: CircleAvatar(
+            backgroundColor: const Color(0xFFF1F5F9),
+            child: Text(data['name'][0].toUpperCase(), style: const TextStyle(color: Color(0xFF2463EB), fontWeight: FontWeight.bold)),
+          ),
+          title: Text(data['name'], style: const TextStyle(fontWeight: FontWeight.w500)),
+          subtitle: Text("${data['email']} · $taskCount active tasks", style: const TextStyle(fontSize: 12)),
+          trailing: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: data['role'] == 'Technician' ? const Color(0xFFEFF6FF) : const Color(0xFFFFF7ED),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              data['role'],
+              style: TextStyle(
+                color: data['role'] == 'Technician' ? const Color(0xFF2563EB) : Colors.orange[800],
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        );
+      }
+    );
+  }
+
+  void _showAddUserDialog() {
+    final nameController = TextEditingController();
+    final emailController = TextEditingController();
+    final phoneController = TextEditingController();
+    final empIdController = TextEditingController();
+    String role = 'Technician';
+    String dept = 'Mechanical';
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: const Text("Add New Account", style: TextStyle(fontWeight: FontWeight.bold)),
+            content: SingleChildScrollView(
+              child: _isCreatingUser 
+                ? const SizedBox(height: 200, child: Center(child: CircularProgressIndicator()))
+                : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    value: role,
+                    items: ['Technician', 'User'].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
+                    onChanged: (val) => setDialogState(() => role = val!),
+                    decoration: const InputDecoration(labelText: "Role", border: OutlineInputBorder()),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(controller: nameController, decoration: const InputDecoration(labelText: "Full Name", border: OutlineInputBorder())),
+                  const SizedBox(height: 16),
+                  TextField(controller: empIdController, decoration: const InputDecoration(labelText: "Employee ID", border: OutlineInputBorder())),
+                  const SizedBox(height: 16),
+                  TextField(controller: emailController, decoration: const InputDecoration(labelText: "Email", border: OutlineInputBorder())),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: phoneController, 
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(labelText: "Phone Number", border: OutlineInputBorder()),
+                    onChanged: (v) => setDialogState(() {}),
+                  ),
+                  if (role == 'Technician') ...[
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<String>(
+                      value: dept,
+                      items: ['Mechanical', 'Electrical', 'HVAC'].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
+                      onChanged: (val) => dept = val!,
+                      decoration: const InputDecoration(labelText: "Department", border: OutlineInputBorder()),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: Colors.blue[50], borderRadius: BorderRadius.circular(8)),
+                    child: Column(
+                      children: [
+                        const Text("Default Password Format:", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 4),
+                        Text(
+                          _generatePassword(nameController.text, phoneController.text),
+                          style: const TextStyle(fontSize: 16, color: Color(0xFF2463EB), fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                  )
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel")),
+              ElevatedButton(
+                onPressed: _isCreatingUser ? null : () async {
+                  if (nameController.text.isNotEmpty && emailController.text.isNotEmpty && phoneController.text.length >= 4 && empIdController.text.isNotEmpty) {
+                    setDialogState(() => _isCreatingUser = true);
+                    
+                    String password = _generatePassword(nameController.text, phoneController.text);
+                    
+                    // 1. Create in Firebase Auth
+                    String? uid = await _authService.registerNewUser(emailController.text.trim(), password);
+                    
+                    if (uid != null) {
+                      // 2. Create in Firestore
+                      await FirebaseFirestore.instance.collection('users').doc(uid).set({
+                        'name': nameController.text.trim(),
+                        'email': emailController.text.trim(),
+                        'phone': phoneController.text.trim(),
+                        'employeeId': empIdController.text.trim(),
+                        'role': role,
+                        'department': role == 'Technician' ? dept : 'General',
+                        'joinedDate': "${DateTime.now().day} ${DateTime.now().month} ${DateTime.now().year}",
+                      });
+                      
+                      setDialogState(() => _isCreatingUser = false);
+                      Navigator.pop(context);
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Account created successfully!')));
+                    } else {
+                      setDialogState(() => _isCreatingUser = false);
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Failed to create Auth account. Check internet or email format.')));
+                    }
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please fill all fields correctly')));
+                  }
+                },
+                child: const Text("Create"),
+              ),
+            ],
+          );
+        }
+      ),
+    );
+  }
+
+  String _generatePassword(String name, String phone) {
+    if (name.isEmpty || phone.length < 4) return "Name + @ + 4 digits";
+    String firstName = name.split(' ')[0];
+    String phoneDigits = phone.replaceAll(RegExp(r'\D'), '').substring(0, 4);
+    return "$firstName@$phoneDigits";
+  }
 }

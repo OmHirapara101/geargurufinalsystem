@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'user_request_details_screen.dart';
 import '../common/new_request_screen.dart';
+import '../models/request_model.dart';
 
 class UserRequestsScreen extends StatefulWidget {
   const UserRequestsScreen({super.key});
@@ -14,6 +17,8 @@ class _UserRequestsScreenState extends State<UserRequestsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
@@ -46,78 +51,66 @@ class _UserRequestsScreenState extends State<UserRequestsScreen> {
       ),
       body: Column(
         children: [
-          // Search Bar
-          Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: TextField(
-              decoration: InputDecoration(
-                hintText: 'Search my requests...',
-                prefixIcon: const Icon(Icons.search, color: Colors.grey),
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(vertical: 0),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                ),
-              ),
-            ),
-          ),
-
+          const SizedBox(height: 16),
           // Filters
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                _buildFilterChip('All', '8'),
-                _buildFilterChip('Pending', '2'),
-                _buildFilterChip('In Progress', '1'),
-                _buildFilterChip('Completed', '5'),
-              ],
-            ),
+          StreamBuilder<QuerySnapshot>(
+            stream: FirebaseFirestore.instance.collection('requests').where('requesterId', isEqualTo: user?.uid).snapshots(),
+            builder: (context, snapshot) {
+              int all = snapshot.hasData ? snapshot.data!.docs.length : 0;
+              int pending = snapshot.hasData ? snapshot.data!.docs.where((d) => d['status'] == 'Pending').length : 0;
+              int inProgress = snapshot.hasData ? snapshot.data!.docs.where((d) => d['status'] == 'In Progress').length : 0;
+              int completed = snapshot.hasData ? snapshot.data!.docs.where((d) => d['status'] == 'Completed').length : 0;
+
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    _buildFilterChip('All', all.toString()),
+                    _buildFilterChip('Pending', pending.toString()),
+                    _buildFilterChip('In Progress', inProgress.toString()),
+                    _buildFilterChip('Completed', completed.toString()),
+                  ],
+                ),
+              );
+            }
           ),
 
           const SizedBox(height: 16),
 
           // Request List
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                _buildRequestCard(
-                  context,
-                  'Compressor oil leakage',
-                  'REQ-2041 · 04 Aug',
-                  'In Progress',
-                  'Viraj Vaja',
-                  const Color(0xFFFCE7F3),
-                  const Color(0xFFDB2777),
-                ),
-                _buildRequestCard(
-                  context,
-                  'Belt alignment check',
-                  'REQ-2038 · 03 Aug',
-                  'Pending',
-                  null,
-                  const Color(0xFFFEF9C3),
-                  const Color(0xFFCA8A04),
-                ),
-                _buildRequestCard(
-                  context,
-                  'Cooling fan noise',
-                  'REQ-2027 · 28 Jul',
-                  'Completed',
-                  'Khush Dobariya',
-                  const Color(0xFFDCFCE7),
-                  const Color(0xFF16A34A),
-                ),
-                const SizedBox(height: 16),
-              ],
+            child: StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance.collection('requests').where('requesterId', isEqualTo: user?.uid).snapshots(),
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                
+                final docs = snapshot.data!.docs;
+                final filteredDocs = docs.where((doc) {
+                  if (selectedFilter == 'All') return true;
+                  return doc['status'] == selectedFilter;
+                }).toList();
+
+                if (filteredDocs.isEmpty) return const Center(child: Text("No requests found"));
+
+                return ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: filteredDocs.length,
+                  itemBuilder: (context, index) {
+                    final req = RequestModel.fromMap(filteredDocs[index].data() as Map<String, dynamic>, filteredDocs[index].id);
+                    
+                    Color statusBg = const Color(0xFFF1F5F9);
+                    Color statusColor = Colors.grey;
+                    if (req.status == 'In Progress') { statusBg = const Color(0xFFFCE7F3); statusColor = const Color(0xFFDB2777); }
+                    else if (req.status == 'Assigned') { statusBg = const Color(0xFFDBEAFE); statusColor = const Color(0xFF2563EB); }
+                    else if (req.status == 'Completed') { statusBg = const Color(0xFFDCFCE7); statusColor = const Color(0xFF16A34A); }
+                    else if (req.status == 'Pending') { statusBg = const Color(0xFFFEF9C3); statusColor = const Color(0xFFCA8A04); }
+                    else if (req.status == 'Rejected') { statusBg = const Color(0xFFFEE2E2); statusColor = const Color(0xFFDC2626); }
+
+                    return _buildRequestCard(context, req, statusBg, statusColor);
+                  },
+                );
+              }
             ),
           ),
         ],
@@ -173,19 +166,15 @@ class _UserRequestsScreenState extends State<UserRequestsScreen> {
 
   Widget _buildRequestCard(
     BuildContext context,
-    String title,
-    String subtitle,
-    String status,
-    String? technician,
+    RequestModel req,
     Color statusBg,
     Color statusColor,
   ) {
     return GestureDetector(
       onTap: () {
-        String id = subtitle.split(' · ')[0];
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (context) => UserRequestDetailsScreen(requestId: id)),
+          MaterialPageRoute(builder: (context) => UserRequestDetailsScreen(requestId: req.id)),
         );
       },
       child: Container(
@@ -206,7 +195,7 @@ class _UserRequestsScreenState extends State<UserRequestsScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    title,
+                    req.title,
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -218,27 +207,22 @@ class _UserRequestsScreenState extends State<UserRequestsScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    status,
+                    req.status,
                     style: TextStyle(color: statusColor, fontSize: 12, fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 4),
-            Text(
-              subtitle,
-              style: TextStyle(color: Colors.grey[500], fontSize: 13),
+            Text('${req.id} · ${req.equipmentName}', style: TextStyle(color: Colors.grey[500], fontSize: 13)),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                const Icon(Icons.person_outline, size: 14, color: Colors.indigo),
+                const SizedBox(width: 8),
+                Text('Technician: ${req.technicianName ?? "Not yet assigned"}', style: const TextStyle(color: Colors.grey, fontSize: 13)),
+              ],
             ),
-            if (technician != null) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  const Icon(Icons.person_outline, size: 14, color: Colors.indigo),
-                  const SizedBox(width: 8),
-                  Text('Technician: $technician', style: const TextStyle(color: Colors.grey, fontSize: 13)),
-                ],
-              ),
-            ],
           ],
         ),
       ),

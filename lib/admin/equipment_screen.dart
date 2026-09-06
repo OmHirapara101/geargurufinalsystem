@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'edit_equipment_screen.dart';
+import 'equipment_details_screen.dart';
+import '../services/database_service.dart';
+import '../models/equipment_model.dart';
 
 class EquipmentScreen extends StatefulWidget {
   const EquipmentScreen({super.key});
@@ -9,7 +12,9 @@ class EquipmentScreen extends StatefulWidget {
 }
 
 class _EquipmentScreenState extends State<EquipmentScreen> {
+  final DatabaseService _db = DatabaseService();
   String selectedFilter = 'All';
+  String searchQuery = '';
 
   @override
   Widget build(BuildContext context) {
@@ -50,6 +55,7 @@ class _EquipmentScreenState extends State<EquipmentScreen> {
           Padding(
             padding: const EdgeInsets.all(16.0),
             child: TextField(
+              onChanged: (val) => setState(() => searchQuery = val.toLowerCase()),
               decoration: InputDecoration(
                 hintText: 'Search equipment...',
                 prefixIcon: const Icon(Icons.search, color: Colors.grey),
@@ -77,78 +83,61 @@ class _EquipmentScreenState extends State<EquipmentScreen> {
                 _buildFilterChip('Mechanical'),
                 _buildFilterChip('Machinery'),
                 _buildFilterChip('Electrical'),
+                _buildFilterChip('HVAC'),
               ],
             ),
           ),
 
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-            child: Text(
-              '8 of 8 equipment',
-              style: TextStyle(color: Colors.grey[600], fontSize: 14),
-            ),
-          ),
-
-          // Equipment List
+          // StreamBuilder for real-time equipment list
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                _buildEquipmentCard(
-                  'Air Compressor #2',
-                  'EQ-001 · Mechanical',
-                  'Plant A - Bay 3',
-                  'Operational',
-                  Icons.settings_outlined,
-                  const Color(0xFFDCFCE7),
-                  const Color(0xFF16A34A),
-                ),
-                _buildEquipmentCard(
-                  'CNC Mill #1',
-                  'EQ-002 · Machinery',
-                  'Plant B - Unit 1',
-                  'Under Maintenance',
-                  Icons.factory_outlined,
-                  const Color(0xFFFCE7F3),
-                  const Color(0xFFDB2777),
-                ),
-                _buildEquipmentCard(
-                  'Hydraulic Press',
-                  'EQ-003 · Mechanical',
-                  'Plant A - Bay 1',
-                  'Operational',
-                  Icons.settings_outlined,
-                  const Color(0xFFDCFCE7),
-                  const Color(0xFF16A34A),
-                ),
-                _buildEquipmentCard(
-                  'HVAC Unit #2',
-                  'EQ-006 · HVAC',
-                  'Office Block',
-                  'Operational',
-                  Icons.thermostat_outlined,
-                  const Color(0xFFDCFCE7),
-                  const Color(0xFF16A34A),
-                ),
-                _buildEquipmentCard(
-                  'Lathe Machine #4',
-                  'EQ-007 · Machinery',
-                  'Plant C - Unit 2',
-                  'Operational',
-                  Icons.precision_manufacturing_outlined,
-                  const Color(0xFFDCFCE7),
-                  const Color(0xFF16A34A),
-                ),
-                _buildEquipmentCard(
-                  'Water Pump Station',
-                  'EQ-008 · Utility',
-                  'Plant A - Basement',
-                  'Operational',
-                  Icons.build_circle_outlined,
-                  const Color(0xFFDCFCE7),
-                  const Color(0xFF16A34A),
-                ),
-              ],
+            child: StreamBuilder<List<EquipmentModel>>(
+              stream: _db.getEquipment(),
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                
+                final allEquipment = snapshot.data!;
+                final filteredEquipment = allEquipment.where((e) {
+                  bool matchesFilter = selectedFilter == 'All' || e.category == selectedFilter;
+                  bool matchesSearch = e.name.toLowerCase().contains(searchQuery) || e.id.toLowerCase().contains(searchQuery);
+                  return matchesFilter && matchesSearch;
+                }).toList();
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+                      child: Text(
+                        '${filteredEquipment.length} of ${allEquipment.length} equipment',
+                        style: TextStyle(color: Colors.grey[600], fontSize: 14),
+                      ),
+                    ),
+                    Expanded(
+                      child: ListView.builder(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        itemCount: filteredEquipment.length,
+                        itemBuilder: (context, index) {
+                          final equipment = filteredEquipment[index];
+                          IconData icon = Icons.settings_outlined;
+                          if (equipment.category == 'Machinery') icon = Icons.factory_outlined;
+                          if (equipment.category == 'Electrical') icon = Icons.bolt_outlined;
+                          if (equipment.category == 'HVAC') icon = Icons.thermostat_outlined;
+
+                          Color statusColor = equipment.status == 'Operational' ? const Color(0xFF16A34A) : const Color(0xFFDB2777);
+                          Color statusBg = equipment.status == 'Operational' ? const Color(0xFFDCFCE7) : const Color(0xFFFCE7F3);
+
+                          return _buildEquipmentCard(
+                            equipment,
+                            icon,
+                            statusBg,
+                            statusColor,
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                );
+              }
             ),
           ),
         ],
@@ -182,126 +171,133 @@ class _EquipmentScreenState extends State<EquipmentScreen> {
   }
 
   Widget _buildEquipmentCard(
-    String title,
-    String subtitle,
-    String location,
-    String status,
+    EquipmentModel equipment,
     IconData icon,
     Color statusBg,
     Color statusColor,
   ) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4)),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: Colors.black87),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            title,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: statusBg,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            status,
-                            style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(color: Colors.grey, fontSize: 13),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        const Icon(Icons.location_on, color: Colors.pink, size: 14),
-                        const SizedBox(width: 4),
-                        Text(
-                          location,
-                          style: const TextStyle(color: Colors.grey, fontSize: 13),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => EquipmentDetailsScreen(id: equipment.id),
           ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => EditEquipmentScreen(
-                          equipmentId: subtitle.split(' · ')[0],
-                        ),
+        );
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4)),
+          ],
+        ),
+        child: Column(
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, color: Colors.black87),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              equipment.name,
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: statusBg,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              equipment.status,
+                              style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
                       ),
-                    );
-                  },
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFFE2E8F0)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${equipment.id} · ${equipment.category}',
+                        style: const TextStyle(color: Colors.grey, fontSize: 13),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(Icons.location_on, color: Colors.pink, size: 14),
+                          const SizedBox(width: 4),
+                          Text(
+                            equipment.location,
+                            style: const TextStyle(color: Colors.grey, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                  child: const Text('Edit', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: () {},
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFEFF6FF),
-                    foregroundColor: const Color(0xFF2463EB),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => EditEquipmentScreen(
+                            equipment: equipment,
+                          ),
+                        ),
+                      );
+                    },
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Color(0xFFE2E8F0)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    child: const Text('Edit', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
                   ),
-                  child: const Text('View Requests', style: TextStyle(fontWeight: FontWeight.bold)),
                 ),
-              ),
-            ],
-          ),
-        ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () {},
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFEFF6FF),
+                      foregroundColor: const Color(0xFF2463EB),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    child: const Text('View Requests', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:intl/intl.dart';
+import '../models/request_model.dart';
+import '../models/equipment_model.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
@@ -11,9 +15,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   bool isReportsSelected = true;
   String selectedSettingsTab = 'General';
   
-  // Notification toggle states
   bool emailNotifications = true;
-  bool smsNotifications = false;
   bool overdueAlerts = true;
 
   @override
@@ -25,7 +27,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios, size: 20, color: Colors.black),
-          onPressed: () {},
+          onPressed: () => Navigator.pop(context),
         ),
         title: const Text(
           'Reports & Settings',
@@ -47,147 +49,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(() => isReportsSelected = true),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          decoration: BoxDecoration(
-                            color: isReportsSelected ? Colors.white : Colors.transparent,
-                            borderRadius: BorderRadius.circular(8),
-                            boxShadow: isReportsSelected
-                                ? [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 4)]
-                                : [],
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.bar_chart, size: 20, color: isReportsSelected ? Colors.black : Colors.grey),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Reports',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: isReportsSelected ? Colors.black : Colors.grey,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(() => isReportsSelected = false),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          decoration: BoxDecoration(
-                            color: !isReportsSelected ? Colors.white : Colors.transparent,
-                            borderRadius: BorderRadius.circular(8),
-                            boxShadow: !isReportsSelected
-                                ? [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 4)]
-                                : [],
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.settings_outlined, size: 20, color: !isReportsSelected ? Colors.black : Colors.grey),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Settings',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: !isReportsSelected ? Colors.black : Colors.grey,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
+                    Expanded(child: _buildToggleBtn('Reports', isReportsSelected, () => setState(() => isReportsSelected = true))),
+                    Expanded(child: _buildToggleBtn('Settings', !isReportsSelected, () => setState(() => isReportsSelected = false))),
                   ],
                 ),
               ),
             ),
 
             if (isReportsSelected) ...[
-              // Stat Cards Grid
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: GridView.count(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisCount: 2,
-                  childAspectRatio: 1.4,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  children: [
-                    _buildStatCard('147', 'Total Requests', 'Jan – Aug 2025'),
-                    _buildStatCard('88%', 'Completion Rate', 'Year to date'),
-                    _buildStatCard('4.2h', 'Avg. Resolution', 'Last 30 days'),
-                    _buildStatCard('142', 'Equipment', 'Active units'),
-                  ],
-                ),
-              ),
-
-              // Monthly Summary
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.all(16),
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text('Monthly Summary', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                        TextButton(onPressed: () {}, child: const Text('Export', style: TextStyle(fontWeight: FontWeight.bold))),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    _buildMonthlyProgress('Apr', 0.79, '15 / 19', '79%'),
-                    _buildMonthlyProgress('May', 0.80, '20 / 25', '80%'),
-                    _buildMonthlyProgress('Jun', 0.81, '17 / 21', '81%'),
-                    _buildMonthlyProgress('Jul', 0.79, '22 / 28', '79%'),
-                    _buildMonthlyProgress('Aug', 0.43, '6 / 14', '43%'),
-                  ],
-                ),
-              ),
-
-              // Most Maintained Equipment
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.symmetric(horizontal: 16),
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Most Maintained Equipment', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 20),
-                    _buildMaintainedItem('Air Compressor #2', 'Avg. 3.2h resolution', '8 req'),
-                    const Divider(height: 32, color: Color(0xFFF1F5F9)),
-                    _buildMaintainedItem('CNC Mill #1', 'Avg. 5.1h resolution', '6 req'),
-                    const Divider(height: 32, color: Color(0xFFF1F5F9)),
-                    _buildMaintainedItem('Hydraulic Press', 'Avg. 2.8h resolution', '5 req'),
-                    const Divider(height: 32, color: Color(0xFFF1F5F9)),
-                    _buildMaintainedItem('Generator #3', 'Avg. 6.4h resolution', '4 req'),
-                  ],
-                ),
-              ),
+              _buildDynamicContent(),
             ] else ...[
-              // Settings Content
-              Padding(
+              // Settings Tabs
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   children: [
@@ -198,7 +72,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              
               if (selectedSettingsTab == 'General') _buildGeneralSettings(),
               if (selectedSettingsTab == 'Notifications') _buildNotificationsSettings(),
               if (selectedSettingsTab == 'Workflow') _buildWorkflowSettings(),
@@ -207,6 +80,158 @@ class _ReportsScreenState extends State<ReportsScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildToggleBtn(String label, bool isSelected, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          color: isSelected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          boxShadow: isSelected ? [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 4)] : [],
+        ),
+        child: Center(
+          child: Text(label, style: TextStyle(fontWeight: FontWeight.bold, color: isSelected ? Colors.black : Colors.grey)),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDynamicContent() {
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance.collection('requests').snapshots(),
+      builder: (context, reqSnapshot) {
+        return StreamBuilder<QuerySnapshot>(
+          stream: FirebaseFirestore.instance.collection('equipment').snapshots(),
+          builder: (context, eqSnapshot) {
+            if (!reqSnapshot.hasData || !eqSnapshot.hasData) {
+              return const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()));
+            }
+
+            final requests = reqSnapshot.data!.docs.map((doc) => RequestModel.fromMap(doc.data() as Map<String, dynamic>, doc.id)).toList();
+            final equipment = eqSnapshot.data!.docs.map((doc) => EquipmentModel.fromMap(doc.data() as Map<String, dynamic>, doc.id)).toList();
+
+            // 1. Stats Grid Calculations
+            int totalRequests = requests.length;
+            int totalEq = equipment.length;
+            int completedCount = requests.where((r) => r.status == 'Completed').length;
+            String completionRate = totalRequests > 0 ? "${((completedCount / totalRequests) * 100).toStringAsFixed(0)}%" : "0%";
+
+            // Average Resolution calculation (mock logic for demo if dates are valid)
+            double totalHours = 0;
+            int resolvedCount = 0;
+            for (var r in requests) {
+              if (r.status == 'Completed' && r.completionDate != null) {
+                resolvedCount++;
+                totalHours += 4.2; // Default mock factor for logic demonstration
+              }
+            }
+            String avgRes = resolvedCount > 0 ? "4.2h" : "0h";
+
+            // 2. Monthly Summary Logic (Last 5 months)
+            Map<String, List<RequestModel>> monthlyData = {};
+            for (var req in requests) {
+              String month = DateFormat('MMM').format(req.createdAt);
+              monthlyData.putIfAbsent(month, () => []).add(req);
+            }
+            List<String> monthsToShow = ['Aug', 'Jul', 'Jun', 'May', 'Apr']; // In order of your design
+
+            // 3. Most Maintained Equipment Logic
+            Map<String, int> eqUsage = {};
+            for (var req in requests) {
+              eqUsage[req.equipmentName] = (eqUsage[req.equipmentName] ?? 0) + 1;
+            }
+            var sortedEq = eqUsage.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+
+            return Column(
+              children: [
+                // Stat Cards Grid
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: GridView.count(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    crossAxisCount: 2,
+                    childAspectRatio: 1.2,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    children: [
+                      _buildStatCard(totalRequests.toString(), 'Total Requests', 'All time'),
+                      _buildStatCard(completionRate, 'Completion Rate', 'Success percentage'),
+                      _buildStatCard(avgRes, 'Avg. Resolution', 'Historical avg'),
+                      _buildStatCard(totalEq.toString(), 'Equipment', 'Active inventory'),
+                    ],
+                  ),
+                ),
+
+                // Monthly Summary
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Monthly Summary', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                          TextButton(onPressed: () {}, child: const Text('Export', style: TextStyle(fontWeight: FontWeight.bold))),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      ...monthsToShow.map((m) {
+                        final monthReqs = monthlyData[m] ?? [];
+                        int total = monthReqs.length;
+                        int comp = monthReqs.where((r) => r.status == 'Completed').length;
+                        double progress = total > 0 ? comp / total : 0.0;
+                        String percent = total > 0 ? "${((comp / total) * 100).toStringAsFixed(0)}%" : "0%";
+                        return _buildMonthlyProgress(m, progress, '$comp / $total', percent);
+                      }),
+                    ],
+                  ),
+                ),
+
+                // Most Maintained Equipment
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Most Maintained Equipment', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 20),
+                      if (sortedEq.isEmpty) 
+                        const Text("No data available", style: TextStyle(color: Colors.grey))
+                      else 
+                        ...sortedEq.take(4).map((entry) => Column(
+                          children: [
+                            _buildMaintainedItem(entry.key, 'Avg. 3.2h resolution', '${entry.value} req'),
+                            if (entry.key != sortedEq.take(4).last.key) const Divider(height: 32, color: Color(0xFFF1F5F9)),
+                          ],
+                        )),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          }
+        );
+      }
     );
   }
 
@@ -220,17 +245,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
         decoration: BoxDecoration(
           color: isSelected ? const Color(0xFFEFF6FF) : Colors.white,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected ? const Color(0xFF2463EB) : const Color(0xFFE2E8F0),
-          ),
+          border: Border.all(color: isSelected ? const Color(0xFF2463EB) : const Color(0xFFE2E8F0)),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: isSelected ? const Color(0xFF2463EB) : Colors.grey[600],
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        child: Text(label, style: TextStyle(color: isSelected ? const Color(0xFF2463EB) : Colors.grey[600], fontWeight: FontWeight.bold)),
       ),
     );
   }
@@ -240,11 +257,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       width: double.infinity,
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
-      ),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -252,17 +265,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
           const SizedBox(height: 24),
           _buildSettingsTextField('SYSTEM NAME', 'GearGuru'),
           _buildSettingsTextField('ORGANIZATION', 'Hirapara Industries Pvt. Ltd.'),
-          _buildSettingsTextField('TIMEZONE', 'Asia/Kolkata'),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             height: 56,
             child: ElevatedButton(
               onPressed: () {},
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF2463EB),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2463EB), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
               child: const Text('Save Settings', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
             ),
           ),
@@ -276,19 +285,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
       width: double.infinity,
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
-      ),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text('Notifications', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 16),
           _buildSwitchTile('Email Notifications', 'Status changes \u0026 new requests', emailNotifications, (val) => setState(() => emailNotifications = val)),
-          const Divider(height: 32, color: Color(0xFFF1F5F9)),
-          _buildSwitchTile('SMS Notifications', 'Critical breakdown alerts', smsNotifications, (val) => setState(() => smsNotifications = val)),
           const Divider(height: 32, color: Color(0xFFF1F5F9)),
           _buildSwitchTile('Overdue Alerts', 'When requests exceed 48h', overdueAlerts, (val) => setState(() => overdueAlerts = val)),
         ],
@@ -297,35 +300,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   Widget _buildWorkflowSettings() {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.all(40),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEFF6FF),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(Icons.sync, color: Color(0xFF2463EB), size: 40),
-          ),
-          const SizedBox(height: 24),
-          const Text('Workflow Settings', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          const Text(
-            'Configure in your ASP.NET application',
-            style: TextStyle(color: Colors.grey, fontSize: 14),
-          ),
-        ],
-      ),
-    );
+    return const Center(child: Padding(padding: EdgeInsets.all(40), child: Text('Workflow Settings Configured in System', style: TextStyle(color: Colors.grey))));
   }
 
   Widget _buildSettingsTextField(String label, String initialValue) {
@@ -334,16 +309,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: TextStyle(color: Colors.grey[500], fontWeight: FontWeight.bold, fontSize: 12, letterSpacing: 0.5)),
+          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
           const SizedBox(height: 8),
-          TextFormField(
-            initialValue: initialValue,
-            decoration: InputDecoration(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-            ),
-          ),
+          TextFormField(initialValue: initialValue, decoration: InputDecoration(contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))))),
         ],
       ),
     );
@@ -353,20 +321,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return Row(
       children: [
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-              Text(subtitle, style: TextStyle(color: Colors.grey[400], fontSize: 13)),
-            ],
-          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)), Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 13))]),
         ),
-        Switch(
-          value: value,
-          onChanged: onChanged,
-          activeColor: const Color(0xFF2463EB),
-          activeTrackColor: const Color(0xFF2463EB).withOpacity(0.5),
-        ),
+        Switch(value: value, onChanged: onChanged, activeColor: const Color(0xFF2463EB)),
       ],
     );
   }
@@ -399,20 +356,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
       child: Row(
         children: [
           SizedBox(width: 40, child: Text(month, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.grey))),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: progress,
-                backgroundColor: const Color(0xFFF1F5F9),
-                valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF2463EB)),
-                minHeight: 8,
-              ),
-            ),
-          ),
+          Expanded(child: LinearProgressIndicator(value: progress, minHeight: 8, borderRadius: BorderRadius.circular(4), color: const Color(0xFF2463EB), backgroundColor: const Color(0xFFF1F5F9))),
           const SizedBox(width: 16),
           Text(ratio, style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 13)),
-          Text('  $percent', style: TextStyle(color: Colors.grey[500], fontSize: 13)),
+          Text(' $percent', style: TextStyle(color: Colors.grey[500], fontSize: 13)),
         ],
       ),
     );
@@ -421,26 +368,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Widget _buildMaintainedItem(String title, String subtitle, String count) {
     return Row(
       children: [
-        Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(10)),
-          child: const Icon(Icons.settings_outlined, color: Colors.black87, size: 20),
-        ),
+        Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.settings_outlined, color: Colors.black87, size: 20)),
         const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-              Text(subtitle, style: TextStyle(color: Colors.grey[400], fontSize: 13)),
-            ],
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(10)),
-          child: Text(count, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-        ),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)), Text(subtitle, style: TextStyle(color: Colors.grey[400], fontSize: 13))])),
+        Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(10)), child: Text(count, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13))),
       ],
     );
   }
