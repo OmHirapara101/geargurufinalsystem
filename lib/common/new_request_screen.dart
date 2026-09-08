@@ -18,9 +18,22 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   
   String? selectedEquipmentId;
   String? selectedEquipmentName;
+  String? selectedEquipmentCategory;
   String selectedType = 'Breakdown';
   String selectedPriority = 'Medium';
+  String selectedProblem = 'Mechanical Failure';
   bool _isLoading = false;
+
+  final List<String> problemsList = [
+    'Mechanical Failure',
+    'Electrical Short',
+    'Oil Leak',
+    'Overheating',
+    'Abnormal Noise',
+    'Sensor Malfunction',
+    'General Maintenance',
+    'Other'
+  ];
 
   @override
   void dispose() {
@@ -53,11 +66,13 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         status: 'Pending',
         type: selectedType,
         priority: selectedPriority,
+        problemType: selectedProblem,
         createdAt: DateTime.now(),
       );
 
-      await _db.addRequest(request);
+      await _db.addRequestAndAutoAssign(request, selectedEquipmentCategory!);
       Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Request submitted and auto-assigned!')));
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
     } finally {
@@ -92,21 +107,31 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
               _buildLabel('Request Title *'),
               _buildTextField(_titleController, 'Briefly describe the issue...'),
               const SizedBox(height: 24),
+
+              _buildLabel('Problem Type *'),
+              _buildSimpleDropdown(
+                value: selectedProblem,
+                items: problemsList,
+                onChanged: (val) => setState(() => selectedProblem = val!),
+              ),
+              const SizedBox(height: 24),
               
               _buildLabel('Equipment *'),
               StreamBuilder<QuerySnapshot>(
                 stream: FirebaseFirestore.instance.collection('equipment').snapshots(),
                 builder: (context, snapshot) {
                   if (!snapshot.hasData) return const LinearProgressIndicator();
-                  final equipment = snapshot.data!.docs;
+                  final equipmentDocs = snapshot.data!.docs;
                   return _buildDropdown(
                     hint: 'Select equipment...',
                     value: selectedEquipmentId,
-                    items: equipment.map((doc) => {'id': doc.id, 'name': doc['name'] as String}).toList(),
+                    items: equipmentDocs.map((doc) => {'id': doc.id, 'name': doc['name'] as String}).toList(),
                     onChanged: (val) {
+                      final doc = equipmentDocs.firstWhere((e) => e.id == val);
                       setState(() {
                         selectedEquipmentId = val;
-                        selectedEquipmentName = equipment.firstWhere((e) => e.id == val)['name'];
+                        selectedEquipmentName = doc['name'];
+                        selectedEquipmentCategory = doc['category'];
                       });
                     },
                   );

@@ -13,6 +13,7 @@ class RequestModel {
   final String status;
   final String type;
   final String priority;
+  final String? problemType;
   final DateTime createdAt;
   final String? estCompletion;
   final String? completionDate;
@@ -32,6 +33,7 @@ class RequestModel {
     required this.status,
     required this.type,
     required this.priority,
+    this.problemType,
     required this.createdAt,
     this.estCompletion,
     this.completionDate,
@@ -53,6 +55,7 @@ class RequestModel {
       status: map['status'] ?? 'Pending',
       type: map['type'] ?? 'Breakdown',
       priority: map['priority'] ?? 'Medium',
+      problemType: map['problemType'],
       createdAt: (map['createdAt'] as Timestamp).toDate(),
       estCompletion: map['estCompletion'],
       completionDate: map['completionDate'],
@@ -74,6 +77,7 @@ class RequestModel {
       'status': status,
       'type': type,
       'priority': priority,
+      'problemType': problemType,
       'createdAt': Timestamp.fromDate(createdAt),
       'estCompletion': estCompletion,
       'completionDate': completionDate,

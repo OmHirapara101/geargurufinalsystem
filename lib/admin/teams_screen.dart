@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:intl/intl.dart';
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
 
@@ -15,6 +16,17 @@ class _TeamsScreenState extends State<TeamsScreen> {
   String? expandedSection;
   bool _isCreatingUser = false;
 
+  final List<String> _allDepartments = [
+    'Mechanical',
+    'Electrical',
+    'HVAC',
+    'Machinery',
+    'Plumbing',
+    'Networking',
+    'Safety',
+    'General'
+  ];
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -24,7 +36,7 @@ class _TeamsScreenState extends State<TeamsScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios, size: 20, color: Colors.black),
-          onPressed: () {},
+          onPressed: () => Navigator.pop(context),
         ),
         title: const Text('Teams & Users', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
         centerTitle: true,
@@ -36,59 +48,61 @@ class _TeamsScreenState extends State<TeamsScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            _buildSummaryRow(),
-            _buildTeamSection('Mechanical'),
-            _buildTeamSection('Electrical'),
-            _buildTeamSection('HVAC'),
-            _buildRegularUsersSection(),
-            const SizedBox(height: 20),
-          ],
-        ),
+      body: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance.collection('users').snapshots(),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+
+          final allUsers = snapshot.data!.docs;
+          final technicians = allUsers.where((u) => u['role'] == 'Technician').toList();
+          final regularUsers = allUsers.where((u) => u['role'] == 'User').toList();
+
+          // Get dynamic list of departments from existing technicians
+          Set<String> activeDepts = technicians.map((t) => t['department'] as String).toSet();
+          List<String> sortedDepts = activeDepts.toList()..sort();
+
+          return SingleChildScrollView(
+            child: Column(
+              children: [
+                _buildSummaryRow(technicians.length, regularUsers.length),
+                
+                // Dynamic Technician Sections
+                ...sortedDepts.map((dept) => _buildDynamicTeamSection(dept, technicians.where((t) => t['department'] == dept).toList())),
+
+                // Regular Users Section
+                _buildRegularUsersSection(regularUsers),
+                
+                const SizedBox(height: 20),
+              ],
+            ),
+          );
+        }
       ),
     );
   }
 
-  Widget _buildSummaryRow() {
+  Widget _buildSummaryRow(int techCount, int userCount) {
     return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance.collection('users').snapshots(),
-      builder: (context, userSnapshot) {
-        return StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance.collection('requests').snapshots(),
-          builder: (context, reqSnapshot) {
-            int technicians = 0;
-            int regularUsers = 0;
-            int onShift = 0;
-            int totalTasks = 0;
+      stream: FirebaseFirestore.instance.collection('requests').snapshots(),
+      builder: (context, reqSnapshot) {
+        int totalTasks = 0;
+        if (reqSnapshot.hasData) {
+          totalTasks = reqSnapshot.data!.docs.where((d) => d['status'] != 'Completed' && d['status'] != 'Rejected').length;
+        }
 
-            if (userSnapshot.hasData) {
-              technicians = userSnapshot.data!.docs.where((d) => d['role'] == 'Technician').length;
-              regularUsers = userSnapshot.data!.docs.where((d) => d['role'] == 'User').length;
-              // On Shift can be based on a boolean field in Firestore if you have one, or role count for now
-              onShift = technicians; // Assuming techs are currently "on shift" for design
-            }
-
-            if (reqSnapshot.hasData) {
-              totalTasks = reqSnapshot.data!.docs.where((d) => d['status'] != 'Completed' && d['status'] != 'Rejected').length;
-            }
-
-            return Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Row(
-                children: [
-                  _buildSummaryItem(technicians.toString(), 'Techs'),
-                  const SizedBox(width: 12),
-                  _buildSummaryItem(regularUsers.toString(), 'Users'),
-                  const SizedBox(width: 12),
-                  _buildSummaryItem(onShift.toString(), 'On Shift'),
-                  const SizedBox(width: 12),
-                  _buildSummaryItem(totalTasks.toString(), 'Tasks'),
-                ],
-              ),
-            );
-          }
+        return Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Row(
+            children: [
+              _buildSummaryItem(techCount.toString(), 'Techs'),
+              const SizedBox(width: 12),
+              _buildSummaryItem(userCount.toString(), 'Users'),
+              const SizedBox(width: 12),
+              _buildSummaryItem(techCount.toString(), 'On Shift'),
+              const SizedBox(width: 12),
+              _buildSummaryItem(totalTasks.toString(), 'Tasks'),
+            ],
+          ),
         );
       }
     );
@@ -114,9 +128,10 @@ class _TeamsScreenState extends State<TeamsScreen> {
     );
   }
 
-  Widget _buildTeamSection(String teamName) {
+  Widget _buildDynamicTeamSection(String teamName, List<QueryDocumentSnapshot> members) {
     String sectionId = 'tech_$teamName';
     bool isExpanded = expandedSection == sectionId;
+    
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       decoration: BoxDecoration(
@@ -130,32 +145,19 @@ class _TeamsScreenState extends State<TeamsScreen> {
             onTap: () => setState(() => expandedSection = isExpanded ? null : sectionId),
             leading: const Icon(Icons.engineering_outlined, color: Color(0xFF2463EB)),
             title: Text('$teamName Team', style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: const Text('Technicians', style: TextStyle(fontSize: 12)),
+            subtitle: Text('${members.length} Technicians', style: const TextStyle(fontSize: 12)),
             trailing: Icon(isExpanded ? Icons.expand_less : Icons.expand_more),
           ),
           if (isExpanded)
-            StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('users')
-                  .where('role', isEqualTo: 'Technician')
-                  .where('department', isEqualTo: teamName)
-                  .snapshots(),
-              builder: (context, snapshot) {
-                if (!snapshot.hasData) return const LinearProgressIndicator();
-                final members = snapshot.data!.docs;
-                if (members.isEmpty) return const Padding(padding: EdgeInsets.all(16), child: Text("No technicians in this team", style: TextStyle(color: Colors.grey)));
-                
-                return Column(
-                  children: members.map((doc) => _buildUserListTile(doc)).toList(),
-                );
-              }
+            Column(
+              children: members.map((doc) => _buildUserListTile(doc)).toList(),
             )
         ],
       ),
     );
   }
 
-  Widget _buildRegularUsersSection() {
+  Widget _buildRegularUsersSection(List<QueryDocumentSnapshot> members) {
     String sectionId = 'regular_users';
     bool isExpanded = expandedSection == sectionId;
     return Container(
@@ -171,24 +173,12 @@ class _TeamsScreenState extends State<TeamsScreen> {
             onTap: () => setState(() => expandedSection = isExpanded ? null : sectionId),
             leading: const Icon(Icons.person_outline, color: Colors.orange),
             title: const Text('Regular Users', style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: const Text('Staff & Requesters', style: TextStyle(fontSize: 12)),
+            subtitle: Text('${members.length} Staff & Requesters', style: const TextStyle(fontSize: 12)),
             trailing: Icon(isExpanded ? Icons.expand_less : Icons.expand_more),
           ),
           if (isExpanded)
-            StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('users')
-                  .where('role', isEqualTo: 'User')
-                  .snapshots(),
-              builder: (context, snapshot) {
-                if (!snapshot.hasData) return const LinearProgressIndicator();
-                final members = snapshot.data!.docs;
-                if (members.isEmpty) return const Padding(padding: EdgeInsets.all(16), child: Text("No regular users found", style: TextStyle(color: Colors.grey)));
-                
-                return Column(
-                  children: members.map((doc) => _buildUserListTile(doc)).toList(),
-                );
-              }
+            Column(
+              children: members.map((doc) => _buildUserListTile(doc)).toList(),
             )
         ],
       ),
@@ -202,7 +192,7 @@ class _TeamsScreenState extends State<TeamsScreen> {
     return StreamBuilder<QuerySnapshot>(
       stream: FirebaseFirestore.instance.collection('requests').where('technicianId', isEqualTo: uid).snapshots(),
       builder: (context, snapshot) {
-        int taskCount = snapshot.hasData ? snapshot.data!.docs.where((d) => d['status'] != 'Completed').length : 0;
+        int taskCount = snapshot.hasData ? snapshot.data!.docs.where((d) => d['status'] != 'Completed' && d['status'] != 'Rejected').length : 0;
         
         return ListTile(
           leading: CircleAvatar(
@@ -210,7 +200,7 @@ class _TeamsScreenState extends State<TeamsScreen> {
             child: Text(data['name'][0].toUpperCase(), style: const TextStyle(color: Color(0xFF2463EB), fontWeight: FontWeight.bold)),
           ),
           title: Text(data['name'], style: const TextStyle(fontWeight: FontWeight.w500)),
-          subtitle: Text("${data['email']} · $taskCount active tasks", style: const TextStyle(fontSize: 12)),
+          subtitle: Text("${data['email']}${data['role'] == 'Technician' ? ' · $taskCount tasks' : ''}", style: const TextStyle(fontSize: 12)),
           trailing: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
@@ -276,7 +266,7 @@ class _TeamsScreenState extends State<TeamsScreen> {
                     const SizedBox(height: 16),
                     DropdownButtonFormField<String>(
                       value: dept,
-                      items: ['Mechanical', 'Electrical', 'HVAC'].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
+                      items: _allDepartments.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
                       onChanged: (val) => dept = val!,
                       decoration: const InputDecoration(labelText: "Department", border: OutlineInputBorder()),
                     ),
@@ -308,11 +298,9 @@ class _TeamsScreenState extends State<TeamsScreen> {
                     
                     String password = _generatePassword(nameController.text, phoneController.text);
                     
-                    // 1. Create in Firebase Auth
                     String? uid = await _authService.registerNewUser(emailController.text.trim(), password);
                     
                     if (uid != null) {
-                      // 2. Create in Firestore
                       await FirebaseFirestore.instance.collection('users').doc(uid).set({
                         'name': nameController.text.trim(),
                         'email': emailController.text.trim(),
@@ -320,7 +308,7 @@ class _TeamsScreenState extends State<TeamsScreen> {
                         'employeeId': empIdController.text.trim(),
                         'role': role,
                         'department': role == 'Technician' ? dept : 'General',
-                        'joinedDate': "${DateTime.now().day} ${DateTime.now().month} ${DateTime.now().year}",
+                        'joinedDate': DateFormat('dd MMM yyyy').format(DateTime.now()),
                       });
                       
                       setDialogState(() => _isCreatingUser = false);
@@ -328,7 +316,7 @@ class _TeamsScreenState extends State<TeamsScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Account created successfully!')));
                     } else {
                       setDialogState(() => _isCreatingUser = false);
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Failed to create Auth account. Check internet or email format.')));
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Failed to create account.')));
                     }
                   } else {
                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please fill all fields correctly')));

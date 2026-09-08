@@ -71,6 +71,10 @@ class TechRequestDetailsScreen extends StatelessWidget {
               _buildBadge('${request.priority} Priority', const Color(0xFFFEE2E2), const Color(0xFFDC2626)),
               const SizedBox(width: 8),
               _buildBadge(request.type, const Color(0xFFF1F5F9), Colors.grey[700]!),
+              if (request.problemType != null) ...[
+                const SizedBox(width: 8),
+                _buildBadge(request.problemType!, const Color(0xFFEFF6FF), const Color(0xFF2563EB)),
+              ],
             ],
           ),
           const SizedBox(height: 16),

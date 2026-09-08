@@ -68,6 +68,10 @@ class UserRequestDetailsScreen extends StatelessWidget {
               _buildBadge('• ${request.status}', const Color(0xFFFCE7F3), const Color(0xFFDB2777)),
               const SizedBox(width: 8),
               _buildBadge('${request.priority} Priority', const Color(0xFFFEE2E2), const Color(0xFFDC2626)),
+              if (request.problemType != null) ...[
+                const SizedBox(width: 8),
+                _buildBadge(request.problemType!, const Color(0xFFEFF6FF), const Color(0xFF2563EB)),
+              ],
             ],
           ),
           const SizedBox(height: 16),
