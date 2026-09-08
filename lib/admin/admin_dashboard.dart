@@ -72,7 +72,7 @@ class AdminDashboard extends StatelessWidget {
                     onTap: () {
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (context) => const AssignTechnicianScreen(requestId: 'REQ-NEW')),
+                        MaterialPageRoute(builder: (context) => const AssignTechnicianScreen()),
                       );
                     },
                     child: _buildQuickActionBtn('Assign Tech', Icons.person_outline, Colors.white, Colors.black87),

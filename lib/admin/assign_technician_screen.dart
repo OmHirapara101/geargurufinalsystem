@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/database_service.dart';
 import '../models/user_model.dart';
+import '../models/request_model.dart';
 
 class AssignTechnicianScreen extends StatefulWidget {
-  final String requestId;
-  const AssignTechnicianScreen({super.key, required this.requestId});
+  final String? requestId;
+  const AssignTechnicianScreen({super.key, this.requestId});
 
   @override
   State<AssignTechnicianScreen> createState() => _AssignTechnicianScreenState();
@@ -15,8 +16,15 @@ class _AssignTechnicianScreenState extends State<AssignTechnicianScreen> {
   final DatabaseService _db = DatabaseService();
   String? selectedTechId;
   String? selectedTechName;
+  String? selectedRequestId;
   bool notifyViaEmail = true;
   bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    selectedRequestId = widget.requestId;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +85,7 @@ class _AssignTechnicianScreenState extends State<AssignTechnicianScreen> {
                     width: double.infinity,
                     height: 56,
                     child: ElevatedButton(
-                      onPressed: selectedTechId == null ? null : _confirmAssignment,
+                      onPressed: (selectedTechId == null || selectedRequestId == null) ? null : _confirmAssignment,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF2463EB),
                         disabledBackgroundColor: const Color(0xFFE2E8F0),
@@ -86,7 +94,7 @@ class _AssignTechnicianScreenState extends State<AssignTechnicianScreen> {
                       child: Text(
                         'Confirm Assignment',
                         style: TextStyle(
-                          color: selectedTechId == null ? Colors.grey[400] : Colors.white,
+                          color: (selectedTechId == null || selectedRequestId == null) ? Colors.grey[400] : Colors.white,
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
                         ),
@@ -115,7 +123,7 @@ class _AssignTechnicianScreenState extends State<AssignTechnicianScreen> {
   void _confirmAssignment() async {
     setState(() => _isLoading = true);
     try {
-      await _db.assignTechnician(widget.requestId, selectedTechId!, selectedTechName!);
+      await _db.assignTechnician(selectedRequestId!, selectedTechId!, selectedTechName!);
       Navigator.pop(context);
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
@@ -139,10 +147,36 @@ class _AssignTechnicianScreenState extends State<AssignTechnicianScreen> {
         children: [
           const Text('ASSIGNING FOR', style: TextStyle(color: Color(0xFF1E40AF), fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
           const SizedBox(height: 12),
-          Text(
-            widget.requestId,
-            style: const TextStyle(color: Color(0xFF1E40AF), fontSize: 18, fontWeight: FontWeight.bold),
-          ),
+          if (widget.requestId != null)
+            Text(
+              widget.requestId!,
+              style: const TextStyle(color: Color(0xFF1E40AF), fontSize: 18, fontWeight: FontWeight.bold),
+            )
+          else
+            StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance.collection('requests').where('status', isEqualTo: 'Pending').snapshots(),
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) return const LinearProgressIndicator();
+                final requests = snapshot.data!.docs;
+                if (requests.isEmpty) return const Text("No pending requests to assign", style: TextStyle(color: Colors.red));
+
+                return DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    hint: const Text("Select a request..."),
+                    value: selectedRequestId,
+                    items: requests.map((doc) {
+                      final data = doc.data() as Map<String, dynamic>;
+                      return DropdownMenuItem<String>(
+                        value: doc.id,
+                        child: Text("${data['title']} (${doc.id})", style: const TextStyle(color: Color(0xFF1E40AF), fontWeight: FontWeight.bold)),
+                      );
+                    }).toList(),
+                    onChanged: (val) => setState(() => selectedRequestId = val),
+                  ),
+                );
+              }
+            ),
         ],
       ),
     );
