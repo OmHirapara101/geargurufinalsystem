@@ -287,6 +287,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
             Text(
               subtitle,
               style: TextStyle(color: Colors.grey[500], fontSize: 13),
+              overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 16),
             Row(
@@ -298,9 +299,12 @@ class _RequestsScreenState extends State<RequestsScreen> {
                   decoration: BoxDecoration(color: typeDotColor, shape: BoxShape.circle),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  type,
-                  style: TextStyle(color: Colors.grey[600], fontSize: 13),
+                Flexible(
+                  child: Text(
+                    type,
+                    style: TextStyle(color: Colors.grey[600], fontSize: 13),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
                 const SizedBox(width: 16),
                 // Priority
@@ -308,7 +312,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
                   width: 8,
                   height: 8,
                   decoration: BoxDecoration(
-                    color: priority == 'High' ? Colors.red : (priority == 'Medium' ? Colors.orange : Colors.green),
+                    color: priority == 'High' ? Colors.red : (priority == 'Medium' ? Colors.orange : (priority == 'Urgent' ? Colors.red[800] : Colors.green)),
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -316,7 +320,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
                 Text(
                   priority,
                   style: TextStyle(
-                    color: priority == 'High' ? Colors.red : (priority == 'Medium' ? Colors.orange : Colors.green),
+                    color: priority == 'High' ? Colors.red : (priority == 'Medium' ? Colors.orange : (priority == 'Urgent' ? Colors.red[800] : Colors.green)),
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
                   ),

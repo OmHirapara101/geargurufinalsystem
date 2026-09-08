@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
+import 'user_details_screen.dart';
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
 
@@ -57,17 +58,16 @@ class _TeamsScreenState extends State<TeamsScreen> {
           final technicians = allUsers.where((u) => u['role'] == 'Technician').toList();
           final regularUsers = allUsers.where((u) => u['role'] == 'User').toList();
 
-          // Get dynamic list of departments from existing technicians
-          Set<String> activeDepts = technicians.map((t) => t['department'] as String).toSet();
-          List<String> sortedDepts = activeDepts.toList()..sort();
-
           return SingleChildScrollView(
             child: Column(
               children: [
                 _buildSummaryRow(technicians.length, regularUsers.length),
                 
-                // Dynamic Technician Sections
-                ...sortedDepts.map((dept) => _buildDynamicTeamSection(dept, technicians.where((t) => t['department'] == dept).toList())),
+                // Show all defined departments
+                ..._allDepartments.map((dept) {
+                  final deptMembers = technicians.where((t) => t['department'] == dept).toList();
+                  return _buildDynamicTeamSection(dept, deptMembers, _getDeptIcon(dept));
+                }),
 
                 // Regular Users Section
                 _buildRegularUsersSection(regularUsers),
@@ -77,6 +77,56 @@ class _TeamsScreenState extends State<TeamsScreen> {
             ),
           );
         }
+      ),
+    );
+  }
+
+  IconData _getDeptIcon(String dept) {
+    switch (dept) {
+      case 'Mechanical': return Icons.settings_applications;
+      case 'Electrical': return Icons.bolt;
+      case 'HVAC': return Icons.thermostat;
+      case 'Plumbing': return Icons.plumbing;
+      case 'Machinery': return Icons.precision_manufacturing;
+      case 'Networking': return Icons.router;
+      case 'Safety': return Icons.security;
+      default: return Icons.engineering_outlined;
+    }
+  }
+
+  Widget _buildDynamicTeamSection(String teamName, List<QueryDocumentSnapshot> members, IconData icon) {
+    String sectionId = 'tech_$teamName';
+    bool isExpanded = expandedSection == sectionId;
+    
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Material(
+          color: Colors.white,
+          child: Column(
+            children: [
+              ListTile(
+                onTap: () => setState(() => expandedSection = isExpanded ? null : sectionId),
+                leading: Icon(icon, color: const Color(0xFF2463EB)),
+                title: Text('$teamName Team', style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text('${members.length} Technicians', style: const TextStyle(fontSize: 12)),
+                trailing: Icon(isExpanded ? Icons.expand_less : Icons.expand_more),
+              ),
+              if (isExpanded)
+                Column(
+                  children: members.isEmpty 
+                    ? [const Padding(padding: EdgeInsets.all(16), child: Text("No technicians in this team", style: TextStyle(color: Colors.grey, fontSize: 13)))]
+                    : members.map((doc) => _buildUserListTile(doc)).toList(),
+                )
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -128,35 +178,6 @@ class _TeamsScreenState extends State<TeamsScreen> {
     );
   }
 
-  Widget _buildDynamicTeamSection(String teamName, List<QueryDocumentSnapshot> members) {
-    String sectionId = 'tech_$teamName';
-    bool isExpanded = expandedSection == sectionId;
-    
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
-      ),
-      child: Column(
-        children: [
-          ListTile(
-            onTap: () => setState(() => expandedSection = isExpanded ? null : sectionId),
-            leading: const Icon(Icons.engineering_outlined, color: Color(0xFF2463EB)),
-            title: Text('$teamName Team', style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text('${members.length} Technicians', style: const TextStyle(fontSize: 12)),
-            trailing: Icon(isExpanded ? Icons.expand_less : Icons.expand_more),
-          ),
-          if (isExpanded)
-            Column(
-              children: members.map((doc) => _buildUserListTile(doc)).toList(),
-            )
-        ],
-      ),
-    );
-  }
-
   Widget _buildRegularUsersSection(List<QueryDocumentSnapshot> members) {
     String sectionId = 'regular_users';
     bool isExpanded = expandedSection == sectionId;
@@ -167,20 +188,26 @@ class _TeamsScreenState extends State<TeamsScreen> {
         borderRadius: BorderRadius.circular(16),
         boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
       ),
-      child: Column(
-        children: [
-          ListTile(
-            onTap: () => setState(() => expandedSection = isExpanded ? null : sectionId),
-            leading: const Icon(Icons.person_outline, color: Colors.orange),
-            title: const Text('Regular Users', style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text('${members.length} Staff & Requesters', style: const TextStyle(fontSize: 12)),
-            trailing: Icon(isExpanded ? Icons.expand_less : Icons.expand_more),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Material(
+          color: Colors.white,
+          child: Column(
+            children: [
+              ListTile(
+                onTap: () => setState(() => expandedSection = isExpanded ? null : sectionId),
+                leading: const Icon(Icons.person_outline, color: Colors.orange),
+                title: const Text('Regular Users', style: TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text('${members.length} Staff & Requesters', style: const TextStyle(fontSize: 12)),
+                trailing: Icon(isExpanded ? Icons.expand_less : Icons.expand_more),
+              ),
+              if (isExpanded)
+                Column(
+                  children: members.map((doc) => _buildUserListTile(doc)).toList(),
+                )
+            ],
           ),
-          if (isExpanded)
-            Column(
-              children: members.map((doc) => _buildUserListTile(doc)).toList(),
-            )
-        ],
+        ),
       ),
     );
   }
@@ -195,6 +222,12 @@ class _TeamsScreenState extends State<TeamsScreen> {
         int taskCount = snapshot.hasData ? snapshot.data!.docs.where((d) => d['status'] != 'Completed' && d['status'] != 'Rejected').length : 0;
         
         return ListTile(
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => UserDetailsScreen(uid: uid)),
+            );
+          },
           leading: CircleAvatar(
             backgroundColor: const Color(0xFFF1F5F9),
             child: Text(data['name'][0].toUpperCase(), style: const TextStyle(color: Color(0xFF2463EB), fontWeight: FontWeight.bold)),

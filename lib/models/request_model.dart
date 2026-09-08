@@ -6,6 +6,7 @@ class RequestModel {
   final String description;
   final String equipmentId;
   final String equipmentName;
+  final String? department;
   final String requesterId;
   final String requesterName;
   final String? technicianId;
@@ -15,6 +16,7 @@ class RequestModel {
   final String priority;
   final String? problemType;
   final DateTime createdAt;
+  final DateTime? completedAt;
   final String? estCompletion;
   final String? completionDate;
   final String? notes;
@@ -26,6 +28,7 @@ class RequestModel {
     required this.description,
     required this.equipmentId,
     required this.equipmentName,
+    this.department,
     required this.requesterId,
     required this.requesterName,
     this.technicianId,
@@ -35,6 +38,7 @@ class RequestModel {
     required this.priority,
     this.problemType,
     required this.createdAt,
+    this.completedAt,
     this.estCompletion,
     this.completionDate,
     this.notes,
@@ -48,6 +52,7 @@ class RequestModel {
       description: map['description'] ?? '',
       equipmentId: map['equipmentId'] ?? '',
       equipmentName: map['equipmentName'] ?? '',
+      department: map['department'],
       requesterId: map['requesterId'] ?? '',
       requesterName: map['requesterName'] ?? '',
       technicianId: map['technicianId'],
@@ -57,6 +62,7 @@ class RequestModel {
       priority: map['priority'] ?? 'Medium',
       problemType: map['problemType'],
       createdAt: (map['createdAt'] as Timestamp).toDate(),
+      completedAt: map['completedAt'] != null ? (map['completedAt'] as Timestamp).toDate() : null,
       estCompletion: map['estCompletion'],
       completionDate: map['completionDate'],
       notes: map['notes'],
@@ -70,6 +76,7 @@ class RequestModel {
       'description': description,
       'equipmentId': equipmentId,
       'equipmentName': equipmentName,
+      'department': department,
       'requesterId': requesterId,
       'requesterName': requesterName,
       'technicianId': technicianId,
@@ -79,6 +86,7 @@ class RequestModel {
       'priority': priority,
       'problemType': problemType,
       'createdAt': Timestamp.fromDate(createdAt),
+      'completedAt': completedAt != null ? Timestamp.fromDate(completedAt!) : null,
       'estCompletion': estCompletion,
       'completionDate': completionDate,
       'notes': notes,

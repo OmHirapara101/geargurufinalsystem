@@ -63,16 +63,19 @@ class UserRequestDetailsScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              _buildBadge('• ${request.status}', const Color(0xFFFCE7F3), const Color(0xFFDB2777)),
-              const SizedBox(width: 8),
-              _buildBadge('${request.priority} Priority', const Color(0xFFFEE2E2), const Color(0xFFDC2626)),
-              if (request.problemType != null) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _buildBadge('• ${request.status}', const Color(0xFFFCE7F3), const Color(0xFFDB2777)),
                 const SizedBox(width: 8),
-                _buildBadge(request.problemType!, const Color(0xFFEFF6FF), const Color(0xFF2563EB)),
+                _buildBadge('${request.priority} Priority', const Color(0xFFFEE2E2), const Color(0xFFDC2626)),
+                if (request.problemType != null) ...[
+                  const SizedBox(width: 8),
+                  _buildBadge(request.problemType!, const Color(0xFFEFF6FF), const Color(0xFF2563EB)),
+                ],
               ],
-            ],
+            ),
           ),
           const SizedBox(height: 16),
           Text(
@@ -126,7 +129,7 @@ class UserRequestDetailsScreen extends StatelessWidget {
           Row(
             children: [
               _buildDetailItem('CATEGORY', request.type),
-              _buildDetailItem('PRIORITY', request.priority),
+              _buildDetailItem('DEPARTMENT', request.department ?? 'General'),
             ],
           ),
           const SizedBox(height: 20),
@@ -281,39 +284,64 @@ class UserRequestDetailsScreen extends StatelessWidget {
   }
 
   Widget _buildAttachmentsSection(BuildContext context, RequestModel request) {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.all(16),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance.collection('requests').doc(request.id).collection('attachments').snapshots(),
+      builder: (context, snapshot) {
+        int count = snapshot.hasData ? snapshot.data!.docs.length : 0;
+        
+        return Container(
+          width: double.infinity,
+          margin: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Attachments', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              TextButton(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => AttachmentScreen(requestId: request.id, status: request.status),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Attachments ($count)', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => AttachmentScreen(requestId: request.id, status: request.status),
+                        ),
+                      );
+                    },
+                    child: const Text('View All', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              ),
+              if (count == 0)
+                const Center(child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8.0),
+                  child: Text("No attachments yet", style: TextStyle(color: Colors.grey, fontSize: 13)),
+                ))
+              else
+                ...snapshot.data!.docs.take(2).map((doc) {
+                  final data = doc.data() as Map<String, dynamic>;
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.insert_drive_file_outlined, size: 18, color: Colors.blue),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text(data['fileName'] ?? 'File', style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                        Text(data['date'] ?? '-', style: const TextStyle(color: Colors.grey, fontSize: 11)),
+                      ],
                     ),
                   );
-                },
-                child: const Text('+ Upload', style: TextStyle(fontWeight: FontWeight.bold)),
-              ),
+                }).toList(),
             ],
           ),
-          const SizedBox(height: 16),
-          const Center(child: Text("No attachments yet", style: TextStyle(color: Colors.grey))),
-        ],
-      ),
+        );
+      }
     );
   }
 

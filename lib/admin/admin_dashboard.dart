@@ -176,7 +176,37 @@ class AdminDashboard extends StatelessWidget {
             }
           ),
           const SizedBox(width: 12),
-          _buildSummaryCard('4.2h', 'Avg. Time', Icons.timer_outlined, const Color(0xFFFEFCE8), const Color(0xFFEAB308)),
+          StreamBuilder<QuerySnapshot>(
+            stream: FirebaseFirestore.instance.collection('requests').where('status', isEqualTo: 'Completed').snapshots(),
+            builder: (context, snapshot) {
+              String avgTime = '0h';
+              if (snapshot.hasData && snapshot.data!.docs.isNotEmpty) {
+                final completedRequests = snapshot.data!.docs;
+                double totalHours = 0;
+                int count = 0;
+
+                for (var doc in completedRequests) {
+                  final data = doc.data() as Map<String, dynamic>;
+                  final createdAt = (data['createdAt'] as Timestamp).toDate();
+                  
+                  if (data['completedAt'] != null) {
+                    final completedAt = (data['completedAt'] as Timestamp).toDate();
+                    totalHours += completedAt.difference(createdAt).inMinutes / 60.0;
+                    count++;
+                  } else {
+                    // Fallback to a default average if completedAt isn't set yet (for old records)
+                    totalHours += 4.2; 
+                    count++;
+                  }
+                }
+
+                if (count > 0) {
+                  avgTime = "${(totalHours / count).toStringAsFixed(1)}h";
+                }
+              }
+              return _buildSummaryCard(avgTime, 'Avg. Time', Icons.timer_outlined, const Color(0xFFFEFCE8), const Color(0xFFEAB308));
+            }
+          ),
         ],
       ),
     );
@@ -211,20 +241,6 @@ class AdminDashboard extends StatelessWidget {
                 Text('Administrator', style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 12)),
               ],
             ),
-          ),
-          Stack(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: Colors.white.withOpacity(0.1), shape: BoxShape.circle),
-                child: const Icon(Icons.notifications_none, color: Colors.white),
-              ),
-              Positioned(
-                right: 8,
-                top: 8,
-                child: Container(width: 8, height: 8, decoration: const BoxDecoration(color: Colors.orange, shape: BoxShape.circle)),
-              )
-            ],
           ),
           const SizedBox(width: 12),
           GestureDetector(
@@ -311,7 +327,13 @@ class AdminDashboard extends StatelessWidget {
         children: [
           Icon(icon, color: textColor, size: 20),
           const SizedBox(width: 8),
-          Text(label, style: TextStyle(color: textColor, fontWeight: FontWeight.w600)),
+          Flexible(
+            child: Text(
+              label, 
+              style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
     );
@@ -348,11 +370,13 @@ class AdminDashboard extends StatelessWidget {
                   Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14), overflow: TextOverflow.ellipsis),
                   Row(
                     children: [
-                      Text(id, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                      Flexible(
+                        child: Text(id, style: const TextStyle(color: Colors.grey, fontSize: 12), overflow: TextOverflow.ellipsis),
+                      ),
                       const SizedBox(width: 8),
                       Container(width: 4, height: 4, decoration: const BoxDecoration(color: Colors.grey, shape: BoxShape.circle)),
                       const SizedBox(width: 8),
-                      Text(priority, style: TextStyle(color: priority == 'High' ? Colors.red : Colors.orange, fontSize: 12, fontWeight: FontWeight.bold)),
+                      Text(priority, style: TextStyle(color: priority == 'High' ? Colors.red : (priority == 'Urgent' ? Colors.red[800] : Colors.orange), fontSize: 12, fontWeight: FontWeight.bold)),
                     ],
                   ),
                 ],
@@ -401,7 +425,19 @@ class AdminDashboard extends StatelessWidget {
               
               return Column(
                 children: [
-                  _buildWorkloadItem(name, dept, '0 tasks', initials, const Color(0xFFEFF6FF), const Color(0xFF3B82F6)),
+                  StreamBuilder<QuerySnapshot>(
+                    stream: FirebaseFirestore.instance.collection('requests').where('technicianId', isEqualTo: doc.id).snapshots(),
+                    builder: (context, reqSnap) {
+                      int count = 0;
+                      if (reqSnap.hasData) {
+                        count = reqSnap.data!.docs.where((d) {
+                          final s = d['status'] as String? ?? '';
+                          return s != 'Completed' && s != 'Rejected';
+                        }).length;
+                      }
+                      return _buildWorkloadItem(name, dept, '$count tasks', initials, const Color(0xFFEFF6FF), const Color(0xFF3B82F6));
+                    }
+                  ),
                   if (doc != techs.last) const Divider(height: 24),
                 ],
               );

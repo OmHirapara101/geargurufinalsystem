@@ -249,21 +249,6 @@ class _AssignTechnicianScreenState extends State<AssignTechnicianScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          Row(
-            children: [
-              SizedBox(
-                width: 24,
-                height: 24,
-                child: Checkbox(
-                  value: notifyViaEmail,
-                  onChanged: (val) => setState(() => notifyViaEmail = val!),
-                  activeColor: const Color(0xFF2463EB),
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Text('Notify via email', style: TextStyle(fontSize: 14)),
-            ],
-          ),
         ],
       ),
     );

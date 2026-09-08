@@ -32,8 +32,25 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     'Abnormal Noise',
     'Sensor Malfunction',
     'General Maintenance',
+    'Plumbing Issue',
+    'Network Error',
+    'Safety Concern',
     'Other'
   ];
+
+  final Map<String, String> problemToDept = {
+    'Mechanical Failure': 'Mechanical',
+    'Electrical Short': 'Electrical',
+    'Oil Leak': 'Mechanical',
+    'Overheating': 'HVAC',
+    'Abnormal Noise': 'Machinery',
+    'Sensor Malfunction': 'Electrical',
+    'General Maintenance': 'General',
+    'Plumbing Issue': 'Plumbing',
+    'Network Error': 'Networking',
+    'Safety Concern': 'Safety',
+    'Other': 'General'
+  };
 
   @override
   void dispose() {
@@ -55,12 +72,16 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       final userDoc = await FirebaseFirestore.instance.collection('users').doc(user?.uid).get();
       final userName = userDoc.data()?['name'] ?? 'Unknown User';
 
+      // Determine target department based on problem type
+      String targetDept = problemToDept[selectedProblem] ?? 'General';
+
       final request = RequestModel(
         id: 'REQ-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
         title: _titleController.text,
         description: _descController.text,
         equipmentId: selectedEquipmentId!,
         equipmentName: selectedEquipmentName!,
+        department: targetDept, // Set the request department based on the problem
         requesterId: user!.uid,
         requesterName: userName,
         status: 'Pending',
@@ -70,9 +91,19 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         createdAt: DateTime.now(),
       );
 
-      await _db.addRequestAndAutoAssign(request, selectedEquipmentCategory!);
+      // Auto-assign based on the target department derived from the problem
+      bool wasAssigned = await _db.addRequestAndAutoAssign(request, targetDept);
+      
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Request submitted and auto-assigned!')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(wasAssigned 
+            ? 'Request submitted and auto-assigned to $targetDept tech!' 
+            : 'Request submitted! No available $targetDept tech (< 3 tasks). Pending manual assignment.'),
+          backgroundColor: wasAssigned ? Colors.green : Colors.orange,
+          duration: const Duration(seconds: 4),
+        )
+      );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
     } finally {

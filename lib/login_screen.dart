@@ -15,7 +15,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   String selectedRole = 'Admin';
   final TextEditingController _emailController = TextEditingController(text: 'om.hirapara@gearguru.in');
-  final TextEditingController _passwordController = TextEditingController(text: 'password123');
+  final TextEditingController _passwordController = TextEditingController(text: '');
   final AuthService _authService = AuthService();
   bool _isLoading = false;
   bool _obscurePassword = true;
@@ -164,10 +164,6 @@ class _LoginScreenState extends State<LoginScreen> {
                           fontSize: 16,
                         ),
                       ),
-                      TextButton(
-                        onPressed: () {},
-                        child: const Text('Forgot?'),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -175,7 +171,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     controller: _passwordController,
                     obscureText: _obscurePassword,
                     decoration: InputDecoration(
-                      hintText: '••••••••',
+                      hintText: 'Password',
                       prefixIcon: const Icon(Icons.lock_outline),
                       suffixIcon: IconButton(
                         icon: Icon(_obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined),
@@ -238,11 +234,11 @@ class _LoginScreenState extends State<LoginScreen> {
           setState(() {
             selectedRole = role;
             if (role == 'Technician') {
-              _emailController.text = 'viraj.vaja@gearguru.in';
+              _emailController.text = 'viraj@gearguru.in';
             } else if (role == 'Admin') {
               _emailController.text = 'om.hirapara@gearguru.in';
             } else if (role == 'User') {
-              _emailController.text = 'raj.vaja@gearguru.in';
+              _emailController.text = 'deep@gearguru.in';
             }
           });
         },

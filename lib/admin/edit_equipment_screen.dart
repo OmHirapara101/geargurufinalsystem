@@ -25,7 +25,7 @@ class _EditEquipmentScreenState extends State<EditEquipmentScreen> {
   late TextEditingController _serviceDueController;
   late TextEditingController _notesController;
 
-  String selectedCategory = 'Machinery';
+  String selectedCategory = 'Mechanical';
   bool _isLoading = false;
 
   @override
@@ -145,7 +145,7 @@ class _EditEquipmentScreenState extends State<EditEquipmentScreen> {
                 [
                   _buildTextField('EQUIPMENT NAME *', _nameController),
                   _buildTextField('EQUIPMENT ID', _idController),
-                  _buildDropdownField('CATEGORY *', ['Machinery', 'Electrical', 'Mechanical', 'HVAC', 'Utility'], selectedCategory, (val) {
+                  _buildDropdownField('CATEGORY *', ['Mechanical', 'Electrical', 'HVAC', 'Machinery', 'Plumbing', 'Networking', 'Safety', 'General'], selectedCategory, (val) {
                     setState(() => selectedCategory = val!);
                   }),
                   _buildTextField('BRAND / MANUFACTURER', _brandController),

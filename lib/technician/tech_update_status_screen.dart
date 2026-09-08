@@ -266,21 +266,6 @@ class _TechUpdateStatusScreenState extends State<TechUpdateStatusScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          Row(
-            children: [
-              SizedBox(
-                width: 24,
-                height: 24,
-                child: Checkbox(
-                  value: notifyAdmin,
-                  onChanged: (val) => setState(() => notifyAdmin = val!),
-                  activeColor: const Color(0xFF2463EB),
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Text('Notify Administrator', style: TextStyle(fontSize: 14)),
-            ],
-          ),
         ],
       ),
     );

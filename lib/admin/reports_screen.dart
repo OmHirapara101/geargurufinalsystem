@@ -15,8 +15,56 @@ class _ReportsScreenState extends State<ReportsScreen> {
   bool isReportsSelected = true;
   String selectedSettingsTab = 'General';
   
-  bool emailNotifications = true;
-  bool overdueAlerts = true;
+  final TextEditingController _systemNameController = TextEditingController(text: 'GearGuru');
+  final TextEditingController _orgController = TextEditingController(text: 'Hirapara Industries Pvt. Ltd.');
+  bool _isSavingSettings = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchSettings();
+  }
+
+  @override
+  void dispose() {
+    _systemNameController.dispose();
+    _orgController.dispose();
+    super.dispose();
+  }
+
+  void _fetchSettings() async {
+    var doc = await FirebaseFirestore.instance.collection('settings').doc('system').get();
+    if (doc.exists) {
+      if (mounted) {
+        setState(() {
+          _systemNameController.text = doc.data()?['systemName'] ?? 'GearGuru';
+          _orgController.text = doc.data()?['organization'] ?? 'Hirapara Industries Pvt. Ltd.';
+        });
+      }
+    }
+  }
+
+  void _saveSettings() async {
+    setState(() => _isSavingSettings = true);
+    try {
+      await FirebaseFirestore.instance.collection('settings').doc('system').set({
+        'systemName': _systemNameController.text.trim(),
+        'organization': _orgController.text.trim(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Settings saved successfully!')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSavingSettings = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -66,15 +114,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 child: Row(
                   children: [
                     _buildSettingsTabChip('General'),
-                    _buildSettingsTabChip('Notifications'),
-                    _buildSettingsTabChip('Workflow'),
                   ],
                 ),
               ),
               const SizedBox(height: 20),
               if (selectedSettingsTab == 'General') _buildGeneralSettings(),
-              if (selectedSettingsTab == 'Notifications') _buildNotificationsSettings(),
-              if (selectedSettingsTab == 'Workflow') _buildWorkflowSettings(),
             ],
             const SizedBox(height: 32),
           ],
@@ -120,16 +164,25 @@ class _ReportsScreenState extends State<ReportsScreen> {
             int completedCount = requests.where((r) => r.status == 'Completed').length;
             String completionRate = totalRequests > 0 ? "${((completedCount / totalRequests) * 100).toStringAsFixed(0)}%" : "0%";
 
-            // Average Resolution calculation (mock logic for demo if dates are valid)
+            // Average Resolution calculation
             double totalHours = 0;
             int resolvedCount = 0;
+            Map<String, List<double>> eqResolutionTimes = {};
+
             for (var r in requests) {
-              if (r.status == 'Completed' && r.completionDate != null) {
+              if (r.status == 'Completed') {
+                double hours = 4.2; // Fallback
+                if (r.completedAt != null) {
+                  hours = r.completedAt!.difference(r.createdAt).inMinutes / 60.0;
+                }
+                
+                totalHours += hours;
                 resolvedCount++;
-                totalHours += 4.2; // Default mock factor for logic demonstration
+                
+                eqResolutionTimes.putIfAbsent(r.equipmentName, () => []).add(hours);
               }
             }
-            String avgRes = resolvedCount > 0 ? "4.2h" : "0h";
+            String avgRes = resolvedCount > 0 ? "${(totalHours / resolvedCount).toStringAsFixed(1)}h" : "0h";
 
             // 2. Monthly Summary Logic (Last 5 months)
             Map<String, List<RequestModel>> monthlyData = {};
@@ -218,12 +271,21 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       if (sortedEq.isEmpty) 
                         const Text("No data available", style: TextStyle(color: Colors.grey))
                       else 
-                        ...sortedEq.take(4).map((entry) => Column(
-                          children: [
-                            _buildMaintainedItem(entry.key, 'Avg. 3.2h resolution', '${entry.value} req'),
-                            if (entry.key != sortedEq.take(4).last.key) const Divider(height: 32, color: Color(0xFFF1F5F9)),
-                          ],
-                        )),
+                        ...sortedEq.take(4).map((entry) {
+                          final times = eqResolutionTimes[entry.key] ?? [];
+                          double avg = 0;
+                          if (times.isNotEmpty) {
+                            avg = times.reduce((a, b) => a + b) / times.length;
+                          }
+                          String avgStr = avg > 0 ? "Avg. ${avg.toStringAsFixed(1)}h resolution" : "No completion data";
+                          
+                          return Column(
+                            children: [
+                              _buildMaintainedItem(entry.key, avgStr, '${entry.value} req'),
+                              if (entry.key != sortedEq.take(4).last.key) const Divider(height: 32, color: Color(0xFFF1F5F9)),
+                            ],
+                          );
+                        }),
                     ],
                   ),
                 ),
@@ -263,16 +325,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
         children: [
           const Text('General Settings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 24),
-          _buildSettingsTextField('SYSTEM NAME', 'GearGuru'),
-          _buildSettingsTextField('ORGANIZATION', 'Hirapara Industries Pvt. Ltd.'),
+          _buildSettingsTextField('SYSTEM NAME', _systemNameController),
+          _buildSettingsTextField('ORGANIZATION', _orgController),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             height: 56,
             child: ElevatedButton(
-              onPressed: () {},
+              onPressed: _isSavingSettings ? null : _saveSettings,
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2463EB), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-              child: const Text('Save Settings', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+              child: _isSavingSettings 
+                ? const CircularProgressIndicator(color: Colors.white)
+                : const Text('Save Settings', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
             ),
           ),
         ],
@@ -280,30 +344,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
-  Widget _buildNotificationsSettings() {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Notifications', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 16),
-          _buildSwitchTile('Email Notifications', 'Status changes \u0026 new requests', emailNotifications, (val) => setState(() => emailNotifications = val)),
-          const Divider(height: 32, color: Color(0xFFF1F5F9)),
-          _buildSwitchTile('Overdue Alerts', 'When requests exceed 48h', overdueAlerts, (val) => setState(() => overdueAlerts = val)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildWorkflowSettings() {
-    return const Center(child: Padding(padding: EdgeInsets.all(40), child: Text('Workflow Settings Configured in System', style: TextStyle(color: Colors.grey))));
-  }
-
-  Widget _buildSettingsTextField(String label, String initialValue) {
+  Widget _buildSettingsTextField(String label, TextEditingController controller) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: Column(
@@ -311,20 +352,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
         children: [
           Text(label, style: const TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
           const SizedBox(height: 8),
-          TextFormField(initialValue: initialValue, decoration: InputDecoration(contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))))),
+          TextFormField(controller: controller, decoration: InputDecoration(contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))))),
         ],
       ),
-    );
-  }
-
-  Widget _buildSwitchTile(String title, String subtitle, bool value, Function(bool) onChanged) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)), Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 13))]),
-        ),
-        Switch(value: value, onChanged: onChanged, activeColor: const Color(0xFF2463EB)),
-      ],
     );
   }
 

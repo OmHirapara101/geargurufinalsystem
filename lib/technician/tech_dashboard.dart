@@ -31,9 +31,35 @@ class TechDashboard extends StatelessWidget {
               child: StreamBuilder<QuerySnapshot>(
                 stream: FirebaseFirestore.instance.collection('requests').where('technicianId', isEqualTo: user?.uid).snapshots(),
                 builder: (context, snapshot) {
-                  int active = snapshot.hasData ? snapshot.data!.docs.where((d) => d['status'] != 'Completed' && d['status'] != 'Rejected').length : 0;
-                  int inProgress = snapshot.hasData ? snapshot.data!.docs.where((d) => d['status'] == 'In Progress').length : 0;
-                  int doneToday = 0; // Simplified for design
+                  int active = 0;
+                  int inProgress = 0;
+                  int doneToday = 0;
+
+                  if (snapshot.hasData) {
+                    final now = DateTime.now();
+                    for (var doc in snapshot.data!.docs) {
+                      final data = doc.data() as Map<String, dynamic>;
+                      final status = data['status'] as String? ?? 'Pending';
+                      
+                      // Active: Not Completed and Not Rejected
+                      if (status != 'Completed' && status != 'Rejected') {
+                        active++;
+                      }
+                      
+                      // In Progress: Exactly 'In Progress'
+                      if (status == 'In Progress') {
+                        inProgress++;
+                      }
+
+                      // Done Today: Completed today
+                      if (status == 'Completed' && data['completedAt'] != null) {
+                        final completedAt = (data['completedAt'] as Timestamp).toDate();
+                        if (completedAt.day == now.day && completedAt.month == now.month && completedAt.year == now.year) {
+                          doneToday++;
+                        }
+                      }
+                    }
+                  }
                   
                   return Row(
                     children: [
@@ -100,18 +126,6 @@ class TechDashboard extends StatelessWidget {
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
                 children: [
-                  GestureDetector(
-                    onTap: () {
-                      Navigator.push(context, MaterialPageRoute(builder: (context) => const TechUpdateStatusScreen(requestId: 'REQ-SELECT-ONE')));
-                    },
-                    child: _buildQuickActionBtn('Update Status', Icons.edit_note_outlined),
-                  ),
-                  GestureDetector(
-                    onTap: () {
-                      Navigator.push(context, MaterialPageRoute(builder: (context) => const AttachmentScreen(requestId: 'REQ-SELECT-ONE', status: 'Active')));
-                    },
-                    child: _buildQuickActionBtn('Upload Files', Icons.attachment_outlined),
-                  ),
                   GestureDetector(
                     onTap: () {
                       Navigator.push(context, MaterialPageRoute(builder: (context) => const TechCalendarScreen()));
@@ -299,7 +313,10 @@ class TechDashboard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(req.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                Expanded(
+                  child: Text(req.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16), overflow: TextOverflow.ellipsis),
+                ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(color: statusBg, borderRadius: BorderRadius.circular(12)),
@@ -308,7 +325,7 @@ class TechDashboard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 4),
-            Text('${req.id} · ${req.equipmentName}', style: TextStyle(color: Colors.grey[500], fontSize: 13)),
+            Text('${req.id} · ${req.equipmentName}', style: TextStyle(color: Colors.grey[500], fontSize: 13), overflow: TextOverflow.ellipsis),
             const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

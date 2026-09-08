@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:intl/intl.dart';
 
 class AttachmentScreen extends StatefulWidget {
   final String requestId;
@@ -15,6 +18,31 @@ class AttachmentScreen extends StatefulWidget {
 }
 
 class _AttachmentScreenState extends State<AttachmentScreen> {
+  final TextEditingController _noteController = TextEditingController();
+  bool _isSaving = false;
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveNote() async {
+    if (_noteController.text.isEmpty) return;
+    setState(() => _isSaving = true);
+    
+    try {
+      await FirebaseFirestore.instance.collection('requests').doc(widget.requestId).update({
+        'attachmentNote': _noteController.text,
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Note saved successfully')));
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error saving note: $e')));
+    } finally {
+      setState(() => _isSaving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -51,12 +79,50 @@ class _AttachmentScreenState extends State<AttachmentScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Uploaded Files (1)',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  StreamBuilder<QuerySnapshot>(
+                    stream: FirebaseFirestore.instance
+                        .collection('requests')
+                        .doc(widget.requestId)
+                        .collection('attachments')
+                        .snapshots(),
+                    builder: (context, snapshot) {
+                      if (!snapshot.hasData) return const LinearProgressIndicator();
+                      final docs = snapshot.data!.docs;
+                      
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Uploaded Files (${docs.length})',
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 16),
+                          if (docs.isEmpty)
+                            const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(20.0),
+                                child: Text("No files uploaded yet", style: TextStyle(color: Colors.grey)),
+                              ),
+                            )
+                          else
+                            ...docs.map((doc) {
+                              final data = doc.data() as Map<String, dynamic>;
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: _buildFileItem(
+                                  data['extension'] ?? 'FILE',
+                                  data['fileName'] ?? 'Unnamed File',
+                                  data['size'] ?? '0 KB',
+                                  data['uploadedBy'] ?? 'Unknown',
+                                  data['date'] ?? '-',
+                                  doc.id,
+                                ),
+                              );
+                            }).toList(),
+                        ],
+                      );
+                    }
                   ),
-                  const SizedBox(height: 16),
-                  _buildFileItem('PDF', 'inspection-report.pdf', '1.1 MB', 'Viraj Vaja', '04 Aug'),
                 ],
               ),
             ),
@@ -70,12 +136,14 @@ class _AttachmentScreenState extends State<AttachmentScreen> {
                     width: double.infinity,
                     height: 56,
                     child: ElevatedButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: _isSaving ? null : _saveNote,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF2463EB),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      child: const Text('Save Attachments', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                      child: _isSaving 
+                        ? const CircularProgressIndicator(color: Colors.white)
+                        : const Text('Save Attachments', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -88,7 +156,7 @@ class _AttachmentScreenState extends State<AttachmentScreen> {
                         side: const BorderSide(color: Color(0xFFE2E8F0)),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      child: const Text('Cancel', style: TextStyle(color: Colors.black87, fontSize: 16, fontWeight: FontWeight.bold)),
+                      child: const Text('Close', style: TextStyle(color: Colors.black87, fontSize: 16, fontWeight: FontWeight.bold)),
                     ),
                   ),
                 ],
@@ -113,8 +181,8 @@ class _AttachmentScreenState extends State<AttachmentScreen> {
       ),
       child: Row(
         children: [
-          _buildInfoItem('REQUEST', widget.requestId),
-          const SizedBox(width: 40),
+          Expanded(child: _buildInfoItem('REQUEST', widget.requestId)),
+          const SizedBox(width: 16),
           _buildInfoItem('STATUS', widget.status),
         ],
       ),
@@ -127,7 +195,11 @@ class _AttachmentScreenState extends State<AttachmentScreen> {
       children: [
         Text(label, style: const TextStyle(color: Color(0xFF1E40AF), fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
         const SizedBox(height: 4),
-        Text(value, style: const TextStyle(color: Color(0xFF1E40AF), fontWeight: FontWeight.bold, fontSize: 16)),
+        Text(
+          value, 
+          style: const TextStyle(color: Color(0xFF1E40AF), fontWeight: FontWeight.bold, fontSize: 16),
+          overflow: TextOverflow.ellipsis,
+        ),
       ],
     );
   }
@@ -140,7 +212,7 @@ class _AttachmentScreenState extends State<AttachmentScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0), style: BorderStyle.solid, width: 1.5), // Placeholder for dotted border
+        border: Border.all(color: const Color(0xFFE2E8F0), style: BorderStyle.solid, width: 1.5), 
       ),
       child: Column(
         children: [
@@ -151,7 +223,7 @@ class _AttachmentScreenState extends State<AttachmentScreen> {
           const Text('PDF, JPG, PNG, DOCX, XLSX · Max 25MB', style: TextStyle(color: Colors.grey, fontSize: 13)),
           const SizedBox(height: 24),
           ElevatedButton(
-            onPressed: () {},
+            onPressed: _mockUpload,
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFFF1F5F9),
               foregroundColor: Colors.black87,
@@ -164,6 +236,27 @@ class _AttachmentScreenState extends State<AttachmentScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _mockUpload() async {
+    // This is a placeholder for real file picker logic
+    // It creates a dummy entry in Firestore to demonstrate dynamic behavior
+    final user = FirebaseAuth.instance.currentUser;
+    final userDoc = await FirebaseFirestore.instance.collection('users').doc(user?.uid).get();
+    final name = userDoc.data()?['name'] ?? 'User';
+
+    await FirebaseFirestore.instance
+        .collection('requests')
+        .doc(widget.requestId)
+        .collection('attachments')
+        .add({
+      'fileName': 'manual-upload-${DateTime.now().second}.pdf',
+      'extension': 'PDF',
+      'size': '1.2 MB',
+      'uploadedBy': name,
+      'date': DateFormat('dd MMM').format(DateTime.now()),
+      'timestamp': FieldValue.serverTimestamp(),
+    });
   }
 
   Widget _buildNoteSection() {
@@ -182,6 +275,7 @@ class _AttachmentScreenState extends State<AttachmentScreen> {
           const Text('Note (optional)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 16),
           TextFormField(
+            controller: _noteController,
             maxLines: 3,
             decoration: InputDecoration(
               hintText: 'Describe these files...',
@@ -196,7 +290,7 @@ class _AttachmentScreenState extends State<AttachmentScreen> {
     );
   }
 
-  Widget _buildFileItem(String ext, String name, String size, String user, String date) {
+  Widget _buildFileItem(String ext, String name, String size, String user, String date, String docId) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -220,23 +314,25 @@ class _AttachmentScreenState extends State<AttachmentScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15), overflow: TextOverflow.ellipsis),
                 Text('$size · $user · $date', style: TextStyle(color: Colors.grey[400], fontSize: 12)),
               ],
             ),
           ),
-          Container(
-            width: 36,
-            height: 36,
-            decoration: const BoxDecoration(color: Color(0xFFF1F5F9), shape: BoxShape.circle),
-            child: const Icon(Icons.download_outlined, size: 18, color: Colors.black87),
+          IconButton(
+            icon: const Icon(Icons.download_outlined, size: 20, color: Colors.blue),
+            onPressed: () {},
           ),
-          const SizedBox(width: 8),
-          Container(
-            width: 36,
-            height: 36,
-            decoration: const BoxDecoration(color: Color(0xFFFEE2E2), shape: BoxShape.circle),
-            child: const Icon(Icons.close, size: 18, color: Color(0xFFDC2626)),
+          IconButton(
+            icon: const Icon(Icons.close, size: 20, color: Colors.red),
+            onPressed: () async {
+              await FirebaseFirestore.instance
+                  .collection('requests')
+                  .doc(widget.requestId)
+                  .collection('attachments')
+                  .doc(docId)
+                  .delete();
+            },
           ),
         ],
       ),

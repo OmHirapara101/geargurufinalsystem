@@ -269,21 +269,6 @@ class _UpdateStatusScreenState extends State<UpdateStatusScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          Row(
-            children: [
-              SizedBox(
-                width: 24,
-                height: 24,
-                child: Checkbox(
-                  value: notifyRequester,
-                  onChanged: (val) => setState(() => notifyRequester = val!),
-                  activeColor: const Color(0xFF2463EB),
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Text('Notify requester', style: TextStyle(fontSize: 14)),
-            ],
-          ),
         ],
       ),
     );
