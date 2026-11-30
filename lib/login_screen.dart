@@ -87,7 +87,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(width: 16),
                   const Text(
-                    'GearGuru',
+                    'Gear Guru',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 28,

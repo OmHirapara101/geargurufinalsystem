@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../models/request_model.dart';
 import '../models/equipment_model.dart';
 
@@ -13,55 +14,50 @@ class ReportsScreen extends StatefulWidget {
 
 class _ReportsScreenState extends State<ReportsScreen> {
   bool isReportsSelected = true;
-  String selectedSettingsTab = 'General';
+  String selectedSettingsTab = 'Security';
   
-  final TextEditingController _systemNameController = TextEditingController(text: 'GearGuru');
-  final TextEditingController _orgController = TextEditingController(text: 'Hirapara Industries Pvt. Ltd.');
-  bool _isSavingSettings = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _fetchSettings();
-  }
+  bool _isLoading = false;
+  final TextEditingController _currentPasswordController = TextEditingController();
+  final TextEditingController _newPasswordController = TextEditingController();
+  final TextEditingController _confirmPasswordController = TextEditingController();
 
   @override
   void dispose() {
-    _systemNameController.dispose();
-    _orgController.dispose();
+    _currentPasswordController.dispose();
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
-  void _fetchSettings() async {
-    var doc = await FirebaseFirestore.instance.collection('settings').doc('system').get();
-    if (doc.exists) {
-      if (mounted) {
-        setState(() {
-          _systemNameController.text = doc.data()?['systemName'] ?? 'GearGuru';
-          _orgController.text = doc.data()?['organization'] ?? 'Hirapara Industries Pvt. Ltd.';
-        });
-      }
+  void _updatePassword() async {
+    if (_newPasswordController.text != _confirmPasswordController.text) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('New passwords do not match')));
+      return;
     }
-  }
 
-  void _saveSettings() async {
-    setState(() => _isSavingSettings = true);
+    if (_newPasswordController.text.length < 6) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Password must be at least 6 characters')));
+      return;
+    }
+
+    setState(() => _isLoading = true);
     try {
-      await FirebaseFirestore.instance.collection('settings').doc('system').set({
-        'systemName': _systemNameController.text.trim(),
-        'organization': _orgController.text.trim(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Settings saved successfully!')));
-      }
+      final user = FirebaseAuth.instance.currentUser;
+      final cred = EmailAuthProvider.credential(email: user!.email!, password: _currentPasswordController.text);
+      
+      await user.reauthenticateWithCredential(cred);
+      await user.updatePassword(_newPasswordController.text);
+      
+      _currentPasswordController.clear();
+      _newPasswordController.clear();
+      _confirmPasswordController.clear();
+      
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Password updated successfully')));
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
-      }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
     } finally {
       if (mounted) {
-        setState(() => _isSavingSettings = false);
+        setState(() => _isLoading = false);
       }
     }
   }
@@ -113,12 +109,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   children: [
-                    _buildSettingsTabChip('General'),
+                    _buildSettingsTabChip('Security'),
                   ],
                 ),
               ),
               const SizedBox(height: 20),
-              if (selectedSettingsTab == 'General') _buildGeneralSettings(),
+              if (selectedSettingsTab == 'Security') _buildSecuritySettings(),
             ],
             const SizedBox(height: 32),
           ],
@@ -314,29 +310,30 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
-  Widget _buildGeneralSettings() {
+  Widget _buildSecuritySettings() {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))]),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('General Settings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const Text('Security Settings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 24),
-          _buildSettingsTextField('SYSTEM NAME', _systemNameController),
-          _buildSettingsTextField('ORGANIZATION', _orgController),
+          _buildPasswordField('CURRENT PASSWORD', _currentPasswordController),
+          _buildPasswordField('NEW PASSWORD', _newPasswordController),
+          _buildPasswordField('CONFIRM NEW PASSWORD', _confirmPasswordController),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             height: 56,
             child: ElevatedButton(
-              onPressed: _isSavingSettings ? null : _saveSettings,
+              onPressed: _isLoading ? null : _updatePassword,
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2463EB), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-              child: _isSavingSettings 
+              child: _isLoading 
                 ? const CircularProgressIndicator(color: Colors.white)
-                : const Text('Save Settings', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                : const Text('Update Password', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
             ),
           ),
         ],
@@ -344,7 +341,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
-  Widget _buildSettingsTextField(String label, TextEditingController controller) {
+  Widget _buildPasswordField(String label, TextEditingController controller) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: Column(
@@ -352,7 +349,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
         children: [
           Text(label, style: const TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
           const SizedBox(height: 8),
-          TextFormField(controller: controller, decoration: InputDecoration(contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))))),
+          TextFormField(
+            controller: controller, 
+            obscureText: true,
+            decoration: InputDecoration(
+              hintText: '********',
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), 
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+            ),
+          ),
         ],
       ),
     );
